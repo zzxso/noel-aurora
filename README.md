@@ -160,6 +160,23 @@
 └─ README.md
 ```
 
+## 线上部署
+
+- **公网地址**：<https://zzxso.github.io/noel-aurora/>（GitHub Pages，已强制 HTTPS）
+- **源码仓库**：<https://github.com/zzxso/noel-aurora>
+- **发布方式**：`main` 分支的 `/docs` 目录。`npm run build` 会自动把单文件成品写入 `docs/index.html`，并同时生成 `noel.html` 与 `dist/index.html`。
+
+更新线上版本的流程：
+
+```bash
+npm run build
+git add -A
+git commit -m "Update NOËL"
+git push
+```
+
+推送到 `main` 后 GitHub Pages 会自动重新构建并发布，通常 1–2 分钟生效。站点是纯静态单文件，不需要任何服务器端运行环境或环境变量。
+
 ## 本地校验
 
 ```bash
