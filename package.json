@@ -1,0 +1,26 @@
+{
+  "name": "noel-aurora",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NOËL · 星夜颂歌 — an interactive cinematic Christmas tree experience.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4173",
+    "build": "vite build && node scripts/postbuild.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "capture": "node scripts/capture.mjs",
+    "capture:galaxy": "node scripts/galaxy-shots.mjs",
+    "verify": "node scripts/verify.mjs",
+    "verify:galaxy": "node scripts/galaxy-verify.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/cormorant-garamond": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.4",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

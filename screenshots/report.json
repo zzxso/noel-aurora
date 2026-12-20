@@ -1,0 +1,35 @@
+{
+  "url": "http://127.0.0.1:4173/",
+  "results": {
+    "wishCard": "如果快乐太难，那就先祝你今晚睡个好觉，做个好梦。",
+    "wishCount": "8",
+    "savedWishes": "[{\"id\":\"wish-1797764062266\",\"text\":\"愿所有奔赴，都有星光回应。\",\"from\":\"—— 冬夜旅人 · 冬夜留愿\",\"user\":true}]",
+    "soundOn": "true",
+    "soundOff": "false",
+    "snapshotName": "NOEL-星夜颂歌.png",
+    "desktopState": {
+      "activeChapters": 1,
+      "activeStep": "4",
+      "modalOpen": 0,
+      "canvasSize": [
+        2520,
+        1575
+      ],
+      "scrollY": 3600,
+      "bodyClasses": "is-ready"
+    },
+    "mobileDialog": {
+      "top": 133,
+      "bottom": 711,
+      "viewportHeight": 844,
+      "overflow": false
+    },
+    "mobileState": {
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "horizontalOverflow": false,
+      "activeStep": "2"
+    }
+  },
+  "consoleIssues": []
+}

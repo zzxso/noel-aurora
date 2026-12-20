@@ -1,0 +1,209 @@
+{
+  "checks": {
+    "opened": {
+      "before": {
+        "active": 0,
+        "scrollY": 0,
+        "mainSound": false,
+        "mainFps": 0
+      },
+      "opened": {
+        "open": true,
+        "mainFlag": true,
+        "hidden": false,
+        "display": "block",
+        "bodyClass": "is-ready is-galaxy-mode",
+        "htmlClass": "has-cursor is-galaxy-mode",
+        "storyInert": true,
+        "headerInert": true,
+        "historyState": {
+          "isOpen": true,
+          "isEnded": false,
+          "isPaused": false,
+          "debugTime": null,
+          "titleVisible": false,
+          "phase": 2,
+          "audio": {
+            "started": true,
+            "paused": false,
+            "muted": false,
+            "usingAudioClock": true,
+            "ctxState": "running",
+            "scheduledNodes": 803,
+            "time": 1.74,
+            "level": 0.1373
+          },
+          "viewport": [
+            1440,
+            900
+          ],
+          "hidden": false
+        },
+        "canvas": [
+          2520,
+          1575
+        ],
+        "title": "鎏金星河\n圣夜织梦",
+        "titleAriaHidden": "true",
+        "focus": "galaxy-back"
+      }
+    },
+    "playback": {
+      "mediaDelta": 0.7119999999999997,
+      "wallDelta": 0.712,
+      "fps": 106.4676616915818
+    },
+    "pauseResume": {
+      "pausedA": {
+        "paused": true,
+        "time": 7.877299999998882,
+        "state": {
+          "isOpen": true,
+          "isEnded": false,
+          "isPaused": true,
+          "debugTime": null,
+          "titleVisible": false,
+          "phase": 3,
+          "audio": {
+            "started": true,
+            "paused": true,
+            "muted": false,
+            "usingAudioClock": true,
+            "ctxState": "suspended",
+            "scheduledNodes": 803,
+            "time": 7.88,
+            "level": 0.0742
+          },
+          "viewport": [
+            1440,
+            900
+          ],
+          "hidden": false
+        }
+      },
+      "pausedB": 7.877299999998882,
+      "resumed": {
+        "paused": false,
+        "time": 8.44269999999739,
+        "label": "暂停"
+      }
+    },
+    "mute": {
+      "muted": {
+        "muted": true,
+        "level": 0.0005265109071016298,
+        "pressed": "false",
+        "offClass": true
+      },
+      "unmuted": {
+        "muted": false,
+        "level": 0.08006408031338039,
+        "pressed": "true"
+      }
+    },
+    "replay": {
+      "replaying": {
+        "time": 0.12259999999962723,
+        "ended": false,
+        "nodes": 803,
+        "usingAudioClock": true
+      },
+      "replayingLater": 1.0917999999988819
+    },
+    "ended": {
+      "ended": true,
+      "idle": false,
+      "endedClass": true,
+      "titleVisible": true,
+      "titleAriaHidden": "false",
+      "titleOpacity": "1",
+      "progress": "scaleX(1)",
+      "time": "18.2",
+      "pauseLabel": "继续",
+      "phase": "圣夜定格",
+      "topOpacity": "1"
+    },
+    "closed": {
+      "open": false,
+      "galaxyHidden": true,
+      "mainFlag": false,
+      "bodyGalaxyClass": false,
+      "htmlGalaxyClass": false,
+      "storyInert": false,
+      "headerInert": false,
+      "focusClass": "dock-btn dock-btn--galaxy",
+      "audioStarted": false,
+      "scrollY": 0,
+      "activeChapter": 0,
+      "mainFps": 62.893081761029315,
+      "cursorVisibility": ""
+    },
+    "radioHandoff": {
+      "radioOn": {
+        "enabled": true,
+        "pressed": "true"
+      },
+      "radioDuring": {
+        "enabled": true,
+        "scenePaused": true,
+        "ctxState": "suspended"
+      },
+      "radioAfter": {
+        "enabled": true,
+        "scenePaused": false,
+        "ctxState": "running",
+        "pressed": "true"
+      }
+    },
+    "mobileOpened": {
+      "state": {
+        "isOpen": true,
+        "isEnded": false,
+        "isPaused": false,
+        "debugTime": null,
+        "titleVisible": false,
+        "phase": 1,
+        "audio": {
+          "started": true,
+          "paused": false,
+          "muted": false,
+          "usingAudioClock": true,
+          "ctxState": "running",
+          "scheduledNodes": 803,
+          "time": 0.94,
+          "level": 0.1239
+        },
+        "viewport": [
+          390,
+          844
+        ],
+        "hidden": false
+      },
+      "overflow": false,
+      "canvas": [
+        585,
+        1266
+      ]
+    },
+    "mobileTitle": {
+      "visible": true,
+      "rect": {
+        "left": 22,
+        "right": 353.5,
+        "top": 614.15625,
+        "bottom": 772
+      },
+      "hudTop": 804.5,
+      "titleOpacity": "1",
+      "vw": 390,
+      "vh": 844
+    },
+    "mobileClosed": {
+      "open": false,
+      "hidden": true,
+      "overflow": false,
+      "mainReady": true
+    }
+  },
+  "issues": []
+}

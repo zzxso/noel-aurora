@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#030912" />
+    <meta
+      name="description"
+      content="NOËL · 星夜颂歌——一场会发光的圣诞电影。跟随镜头穿过极光松林，点亮星树、拆开星愿，并把自己的心愿挂上枝头。"
+    />
+    <meta property="og:title" content="NOËL · 星夜颂歌" />
+    <meta property="og:description" content="今夜的雪，为你而落。赴一场会发光的圣诞。" />
+    <meta property="og:type" content="website" />
+    <title>NOËL · 星夜颂歌 — 一场会发光的圣诞电影</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='16'%20fill='%23081522'/%3E%3Cpath%20d='M32%208l5.5%2016.5L54%2030l-16.5%205.5L32%2052l-5.5-16.5L10%2030l16.5-5.5z'%20fill='%23f2d190'/%3E%3C/svg%3E"
+      type="image/svg+xml"
+    />
+  </head>
+  <body>
+    <a class="skip-link" href="#story">跳到星夜故事</a>
+
+    <canvas
+      id="scene"
+      aria-label="三维雪夜圣诞树场景：极光在夜空中流动，一棵由松枝、金灯与星愿球点亮的圣诞树立于冰湖中央。"
+    ></canvas>
+
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="frame-corners" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="top-progress" aria-hidden="true"><span id="top-progress-fill"></span></div>
+
+    <header class="site-header">
+      <button class="brand" type="button" data-goto="0" aria-label="NOËL 星夜颂歌，回到开场">
+        <span class="brand__star" aria-hidden="true">✦</span>
+        <span class="brand__name">NOËL</span>
+        <span class="brand__sep" aria-hidden="true"></span>
+        <span class="brand__cn">星夜颂歌</span>
+      </button>
+
+      <div class="header-center" aria-hidden="true">
+        <p class="header-note">A CHRISTMAS FILM IN FIVE SCENES</p>
+        <p class="mobile-chapter"><b id="mobile-current">01</b><i>/</i>05</p>
+      </div>
+
+      <button
+        id="sound-toggle"
+        class="sound-btn"
+        type="button"
+        data-action="sound"
+        aria-pressed="false"
+        aria-label="开启雪夜环境音乐与音效"
+      >
+        <span class="sound-btn__bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="sound-btn__copy">
+          <b>雪夜电台</b>
+          <em id="sound-state">CLICK TO PLAY</em>
+        </span>
+      </button>
+    </header>
+
+    <aside class="chapter-rail" aria-label="章节导航">
+      <ol class="chapter-rail__list">
+        <li>
+          <button class="chapter-rail__btn is-active" type="button" data-goto="0" aria-current="step">
+            <b>01</b><span>初雪</span>
+          </button>
+        </li>
+        <li>
+          <button class="chapter-rail__btn" type="button" data-goto="1">
+            <b>02</b><span>极光</span>
+          </button>
+        </li>
+        <li>
+          <button class="chapter-rail__btn" type="button" data-goto="2">
+            <b>03</b><span>星愿</span>
+          </button>
+        </li>
+        <li>
+          <button class="chapter-rail__btn" type="button" data-goto="3">
+            <b>04</b><span>盛典</span>
+          </button>
+        </li>
+        <li>
+          <button class="chapter-rail__btn" type="button" data-goto="4">
+            <b>05</b><span>余韵</span>
+          </button>
+        </li>
+      </ol>
+    </aside>
+
+    <main id="story">
+      <section class="scroll-step" id="chapter-0" data-chapter="0" aria-labelledby="chapter-title-0">
+        <article class="chapter chapter--hero is-active" data-chapter-panel="0">
+          <div class="chapter__inner">
+            <p class="eyebrow hero__eyebrow">
+              <span>MMXXVI</span><i></i><span>冬至限定 · 一场会发光的圣诞电影</span>
+            </p>
+            <h1 class="hero__title" id="chapter-title-0">
+              <span class="hero__title-en">Noël</span>
+              <span class="hero__title-cn">星夜<em>颂歌</em></span>
+            </h1>
+            <p class="hero__lead">今夜的雪，为你而落。<br />穿过极光与松林，赴一场只属于冬夜的梦。</p>
+            <div class="chapter__actions">
+              <button class="btn btn--gold" type="button" data-goto="1">
+                <span>开启星夜旅程</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M4 10h11M11 5l5 5-5 5" />
+                </svg>
+              </button>
+              <button class="btn btn--quiet sound-cta" type="button" data-action="sound">
+                <span class="sound-cta__dot" aria-hidden="true"></span>
+                <span class="sound-cta__label">聆听雪夜</span>
+              </button>
+            </div>
+          </div>
+          <p class="hero__side-note" aria-hidden="true">SCROLL TO BEGIN THE FILM · 向下滚动，镜头启程</p>
+        </article>
+      </section>
+
+      <section class="scroll-step" id="chapter-1" data-chapter="1" aria-labelledby="chapter-title-1">
+        <article class="chapter chapter--right" data-chapter-panel="1">
+          <div class="chapter__inner">
+            <p class="eyebrow"><span>02</span><i></i><span>AURORA · 极光</span></p>
+            <h2 class="chapter__title" id="chapter-title-1">极光为幕，<br /><em>松林为席。</em></h2>
+            <p class="chapter__lead">
+              北风掠过雪原，极光在夜空缓缓铺开。<br />
+              万千松针托起一树微光，像一封写给冬天的长信。
+            </p>
+            <p class="chapter__aside">此刻，镜头正循着光的轨迹，<br />向树梢靠近。</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="scroll-step" id="chapter-2" data-chapter="2" aria-labelledby="chapter-title-2">
+        <article class="chapter chapter--left chapter--low" data-chapter-panel="2">
+          <div class="chapter__inner">
+            <p class="eyebrow"><span>03</span><i></i><span>WISHES · 星愿</span></p>
+            <h2 class="chapter__title" id="chapter-title-2">每一束光，<br />都藏着一个<em>愿望。</em></h2>
+            <p class="chapter__lead">
+              点亮树上的星愿球，拆开一句只属于今夜的祝福。<br />
+              也可以把自己的心愿挂上枝头，留给冬天收藏。
+            </p>
+            <div class="chapter__actions">
+              <button class="btn btn--gold" type="button" data-open="compose">
+                <span>挂上我的心愿</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M10 4v12M4 10h12" />
+                </svg>
+              </button>
+              <button class="btn btn--quiet" type="button" data-action="random-wish">
+                <span>随机拆一颗星愿</span>
+              </button>
+            </div>
+            <p class="chapter__count">
+              <span class="chapter__count-dot" aria-hidden="true"></span>
+              星树上此刻挂着 <b id="wish-count">7</b> 颗星愿
+            </p>
+          </div>
+        </article>
+      </section>
+
+      <section class="scroll-step" id="chapter-3" data-chapter="3" aria-labelledby="chapter-title-3">
+        <article class="chapter chapter--right" data-chapter-panel="3">
+          <div class="chapter__inner">
+            <p class="eyebrow"><span>04</span><i></i><span>CELEBRATION · 盛典</span></p>
+            <h2 class="chapter__title" id="chapter-title-3">让星光，<br /><em>为你倾泻。</em></h2>
+            <p class="chapter__lead">
+              靠近一点，再靠近一点——<br />
+              听松枝间的风，看整片夜空为此刻沸腾。
+            </p>
+            <div class="chapter__actions">
+              <button class="btn btn--gold btn--spark" type="button" data-action="fireworks">
+                <span>点亮整棵星树</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M10 2l1.7 6.3L18 10l-6.3 1.7L10 18l-1.7-6.3L2 10l6.3-1.7z" />
+                </svg>
+              </button>
+            </div>
+            <p class="chapter__aside">轻触按钮，让烟花盛放；<br />也可以点击树上的星愿球，拆开一句祝福。</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="scroll-step" id="chapter-4" data-chapter="4" aria-labelledby="chapter-title-4">
+        <article class="chapter chapter--left chapter--final" data-chapter-panel="4">
+          <div class="chapter__inner">
+            <p class="eyebrow"><span>05</span><i></i><span>EPILOGUE · 余韵</span></p>
+            <h2 class="chapter__title chapter__title--final" id="chapter-title-4">
+              圣诞快乐。<br /><em>愿你常被温柔照亮。</em>
+            </h2>
+            <p class="chapter__lead">
+              雪会停，夜会明，但此刻的光会留在记忆里。<br />
+              愿你所念之人平安喜乐，所行之路皆有星光。
+            </p>
+            <div class="chapter__actions">
+              <button class="btn btn--gold" type="button" data-action="snapshot">
+                <span>定格这一刻</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3.5 6.5h2.2l1-1.7h6.6l1 1.7h2.2v9h-13z" />
+                  <circle cx="10" cy="11" r="3" />
+                </svg>
+              </button>
+              <button class="btn btn--quiet" type="button" data-open="compose">
+                <span>再挂一颗心愿</span>
+              </button>
+              <button class="btn btn--quiet btn--galaxy" type="button" data-action="open-galaxy">
+                <span>进入星河篇</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 10h14M12 5l5 5-5 5" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <footer class="chapter__footer">
+            <span>NOËL · 星夜颂歌</span><span>MMXXVI</span><span>CRAFTED WITH LIGHT &amp; CODE</span>
+          </footer>
+        </article>
+      </section>
+    </main>
+
+    <div class="scroll-cue" id="scroll-cue" aria-hidden="true">
+      <span class="scroll-cue__mouse"><i></i></span>
+      <span class="scroll-cue__copy">
+        <b id="scroll-copy">滚动 · 推进镜头</b>
+        <em id="scroll-en">SCROLL TO DIRECT</em>
+      </span>
+    </div>
+
+    <nav class="action-dock" aria-label="快捷互动">
+      <button class="dock-btn dock-btn--galaxy" type="button" data-action="open-galaxy" aria-label="进入星河篇：鎏金星河圣诞新场景">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3.2c4.2 0 7.3 2.3 7.3 5.4 0 2.2-1.8 4-4.2 4-2 0-3.5-1.2-3.5-2.9 0-1.3.9-2.3 2.1-2.3" />
+          <path d="M12 20.8c-4.2 0-7.3-2.3-7.3-5.4 0-2.2 1.8-4 4.2-4 2 0 3.5 1.2 3.5 2.9" />
+          <circle cx="12" cy="12" r="1.2" />
+        </svg>
+        <span>星河</span>
+      </button>
+      <button class="dock-btn" type="button" data-open="compose" aria-label="挂上我的心愿">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" />
+        </svg>
+        <span>心愿</span>
+      </button>
+      <button class="dock-btn" type="button" data-action="fireworks" aria-label="点亮星夜，放一场烟花">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M19.1 4.9l-2.8 2.8M7.7 16.3l-2.8 2.8" />
+          <circle cx="12" cy="12" r="2.6" />
+        </svg>
+        <span>星夜</span>
+      </button>
+      <button class="dock-btn" type="button" data-action="snapshot" aria-label="定格此刻并保存图片">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7.5h3l1.4-2.3h7.2L17 7.5h3v11H4z" />
+          <circle cx="12" cy="13" r="3.6" />
+        </svg>
+        <span>留影</span>
+      </button>
+    </nav>
+
+    <section
+      id="galaxy-experience"
+      class="galaxy"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="galaxy-title"
+      aria-describedby="galaxy-status"
+      tabindex="-1"
+      hidden
+    >
+      <canvas
+        id="galaxy-canvas"
+        class="galaxy__canvas"
+        aria-label="星河篇三维粒子演出：星环、星尘漩涡、金色喷泉、粒子汇聚成圣诞树与流光星环"
+      ></canvas>
+      <div class="galaxy__vignette" aria-hidden="true"></div>
+
+      <header class="galaxy__top">
+        <button id="galaxy-back" class="g-btn g-btn--back" type="button" aria-label="返回星夜主场景">
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M11.5 4L5.5 10l6 6M5.5 10h9.5" />
+          </svg>
+          <span class="g-back-long">返回星夜</span>
+          <span class="g-back-short">返回</span>
+        </button>
+        <p class="galaxy__brand"><span>NOËL</span><i>·</i><span>星河篇</span></p>
+        <div class="galaxy__controls" role="group" aria-label="星河篇控制">
+          <button id="galaxy-sound" class="g-btn g-btn--icon" type="button" aria-pressed="true" aria-label="关闭星河篇声音">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5h3.6L12 5.5v13l-4.4-4H4z" />
+              <path class="g-sound-wave" d="M15.5 9a4.4 4.4 0 010 6M18 6.5a8 8 0 010 11" />
+              <path class="g-sound-slash" d="M4.5 4.5l15 15" />
+            </svg>
+            <span class="g-btn__label">声音</span>
+          </button>
+          <button id="galaxy-pause" class="g-btn g-btn--icon" type="button" aria-pressed="false" aria-label="暂停星河篇演出">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="g-icon--pause" d="M8.5 5.5v13M15.5 5.5v13" />
+              <path class="g-icon--play" d="M8 5.3l11 6.7L8 18.7z" />
+            </svg>
+            <span class="g-btn__label">暂停</span>
+          </button>
+          <button id="galaxy-replay" class="g-btn g-btn--icon" type="button" aria-label="重播星河篇演出">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M19 8.5V4.5M19 4.5h-4M19 4.5l-3.1 3.1A8 8 0 105 15.5" />
+            </svg>
+            <span class="g-btn__label">重播</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="galaxy__copy" id="galaxy-copy" aria-hidden="true">
+        <p class="galaxy__eyebrow">WINTER SYMPHONY · 2026</p>
+        <h2 class="galaxy__title" id="galaxy-title">
+          <span>鎏金星河</span>
+          <span>圣夜织梦</span>
+        </h2>
+        <div class="galaxy__rule" aria-hidden="true"></div>
+        <p class="galaxy__sub">MERRY CHRISTMAS</p>
+      </div>
+
+      <div class="galaxy__hud">
+        <div class="galaxy__phase">
+          <span class="galaxy__phase-no" id="galaxy-phase-no">01</span>
+          <span class="galaxy__phase-label">
+            <b id="galaxy-phase-name">星环苏醒</b>
+            <em id="galaxy-phase-en">GENESIS</em>
+          </span>
+        </div>
+        <div class="galaxy__timeline" aria-hidden="true"><span id="galaxy-progress-fill"></span></div>
+        <div class="galaxy__time"><span id="galaxy-time">00.0</span><i>/ 18.2 s</i></div>
+      </div>
+
+      <p class="galaxy__hint" aria-hidden="true">
+        <span>空格 暂停</span><i></i><span>R 重播</span><i></i><span>M 静音</span><i></i><span>Esc 返回星夜</span>
+      </p>
+      <p class="galaxy__sr" id="galaxy-status" role="status" aria-live="polite"></p>
+    </section>
+
+    <dialog class="dialog wish-dialog" id="wish-dialog" aria-labelledby="wish-dialog-title">
+      <button class="dialog__close" type="button" data-close-dialog aria-label="关闭星愿卡片">×</button>
+      <div class="dialog__seal" aria-hidden="true">✦</div>
+      <p class="dialog__kicker" id="wish-dialog-title">A WISH FROM THE STARS</p>
+      <p class="dialog__index" id="wish-dialog-index">星愿 · 01</p>
+      <blockquote class="dialog__wish" id="wish-dialog-text"></blockquote>
+      <p class="dialog__from" id="wish-dialog-from"></p>
+      <div class="dialog__rule" aria-hidden="true"><i></i><span>✦</span><i></i></div>
+      <p class="dialog__hint">愿这句祝福，越过冬夜抵达你。</p>
+      <button class="btn btn--gold dialog__ok" type="button" data-close-dialog>
+        <span>收下这份祝福</span>
+      </button>
+    </dialog>
+
+    <dialog class="dialog compose-dialog" id="compose-dialog" aria-labelledby="compose-title">
+      <button class="dialog__close" type="button" data-close-dialog aria-label="关闭许愿窗口">×</button>
+      <div class="dialog__seal" aria-hidden="true">✦</div>
+      <p class="dialog__kicker">HANG YOUR WISH</p>
+      <h2 class="dialog__title" id="compose-title">把心愿，挂上星树</h2>
+      <p class="dialog__hint">写下一句此刻最想实现的话，<br />它会化作一颗发光的星愿球，留在今夜的枝头。</p>
+      <form id="wish-form" novalidate>
+        <label class="field" for="wish-input">
+          <span>你的心愿 <i>必填</i></span>
+          <textarea
+            id="wish-input"
+            name="wish"
+            rows="3"
+            maxlength="36"
+            placeholder="例如：愿所爱之人，岁岁平安。"
+            required
+          ></textarea>
+          <small><b id="wish-chars">0</b> / 36</small>
+        </label>
+        <label class="field" for="wish-name">
+          <span>如何称呼你 <i>选填</i></span>
+          <input
+            id="wish-name"
+            name="name"
+            type="text"
+            maxlength="12"
+            placeholder="一位冬夜旅人"
+            autocomplete="nickname"
+          />
+        </label>
+        <p class="form-error" id="wish-error" role="alert"></p>
+        <button class="btn btn--gold btn--full" type="submit">
+          <span>将心愿挂上星树</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" /></svg>
+        </button>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="orb-tip" id="orb-tip" aria-hidden="true"><span>✦</span><span>点击 · 拆开一句星愿</span></div>
+    <div class="photo-flash" id="photo-flash" aria-hidden="true"></div>
+    <div class="cursor" id="cursor" aria-hidden="true"></div>
+
+    <div class="fallback" id="fallback" hidden>
+      <div class="fallback__inner">
+        <p class="eyebrow"><span>NOËL · MMXXVI</span></p>
+        <h1>星夜需要一点 WebGL 的光</h1>
+        <p>请使用开启了硬件加速的现代浏览器（Chrome / Edge / Safari / Firefox）打开此页面。</p>
+      </div>
+    </div>
+
+    <div class="loader" id="loader" role="status" aria-live="polite">
+      <div class="loader__stars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="loader__inner">
+        <p class="loader__kicker">A WINTER SOLSTICE FILM · MMXXVI</p>
+        <div class="loader__title"><span>Noël</span><i aria-hidden="true">✦</i></div>
+        <p class="loader__sub">正在为你点亮星夜</p>
+        <div class="loader__bar" aria-hidden="true"><span id="loader-fill"></span></div>
+        <div class="loader__meta"><span id="loader-label">POURING STARLIGHT</span><span id="loader-percent">00</span></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

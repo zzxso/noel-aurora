@@ -1,0 +1,181 @@
+{
+  "checks": {
+    "desktopInitial": {
+      "fps": 101.1002081474874,
+      "progress": 0,
+      "activeChapter": 0,
+      "pixelRatio": 1.75,
+      "energy": 0,
+      "renderer": "WebKit WebGL"
+    },
+    "wheelScroll": {
+      "beforeWheel": {
+        "y": 0,
+        "p": 0
+      },
+      "afterWheel": {
+        "y": 920,
+        "raw": 0.25555555555555554,
+        "smoothed": 0.2506688917388379,
+        "active": 1
+      }
+    },
+    "orbit": {
+      "orbitBefore": {
+        "targetYaw": 0,
+        "yaw": 0,
+        "scrollY": 1800
+      },
+      "orbitAfter": {
+        "targetYaw": -0.608,
+        "yaw": -0.5808874483447577,
+        "scrollY": 1800
+      },
+      "orbitReset": 0
+    },
+    "orbClick": {
+      "orbPoint": {
+        "x": 517.3244614271604,
+        "y": 721.9793022639562,
+        "index": 1,
+        "text": "愿你在飘雪的日子里，也有人为你留一盏灯。"
+      },
+      "hoverState": {
+        "pointing": true,
+        "tip": true,
+        "tipText": "✦\n点击 · 拆开一句星愿"
+      },
+      "openedText": "愿你在飘雪的日子里，也有人为你留一盏灯。"
+    },
+    "sound": {
+      "soundOn": {
+        "pressed": "true",
+        "enabled": true,
+        "ctx": "running",
+        "label": "ON AIR · 正在播放"
+      },
+      "soundOff": {
+        "pressed": "false",
+        "enabled": false
+      }
+    },
+    "compose": {
+      "emptyError": "至少写下两个字，让心愿有处安放。",
+      "shortError": "至少写下两个字，让心愿有处安放。",
+      "countBefore": 7,
+      "countAfter": 8,
+      "stored": [
+        {
+          "id": "wish-1797764192809",
+          "text": "愿所有奔赴，都有星光回应。",
+          "from": "—— 冬夜旅人 · 冬夜留愿",
+          "user": true
+        }
+      ],
+      "modalCursor": {
+        "htmlHasCustomCursor": true,
+        "htmlModalOpen": true,
+        "dialogCursor": "default",
+        "inputCursor": "text",
+        "submitCursor": "pointer",
+        "ringOpacity": "0"
+      },
+      "afterCloseCursor": {
+        "pointer": [
+          712.5,
+          699.0599975585938
+        ],
+        "transform": "translate3d(712.5px, 699.06px, 0px)",
+        "opacity": "1",
+        "htmlModalOpen": false,
+        "canvasCursor": "none"
+      }
+    },
+    "resizeAndBottom": {
+      "resizeInfo": {
+        "vh": "760px",
+        "innerHeight": 760
+      },
+      "bottom": {
+        "raw": 1,
+        "active": 4,
+        "scrollY": 3040,
+        "maxScroll": 3040,
+        "progressTransform": "scaleX(1)"
+      }
+    },
+    "persistenceAfterReload": {
+      "count": "8",
+      "stored": [
+        {
+          "id": "wish-1797764192809",
+          "text": "愿所有奔赴，都有星光回应。",
+          "from": "—— 冬夜旅人 · 冬夜留愿",
+          "user": true
+        }
+      ],
+      "userOrbs": 1
+    },
+    "desktopFinalMetrics": {
+      "fps": 0,
+      "progress": 0,
+      "activeChapter": 0,
+      "pixelRatio": 1.75,
+      "energy": 0,
+      "renderer": "WebKit WebGL"
+    },
+    "mobileInitial": {
+      "fps": 119.95201919232312,
+      "progress": 0,
+      "activeChapter": 0,
+      "pixelRatio": 1.5,
+      "energy": 0,
+      "renderer": "WebKit WebGL",
+      "overflow": false,
+      "canvas": [
+        585,
+        1266
+      ],
+      "mobileQuality": true
+    },
+    "mobileWish": {
+      "mobileOrb": {
+        "x": 197.1442368966755,
+        "y": 500.73248577067454,
+        "text": "祝你此后的每一次出发，都能带着光亮回来。"
+      },
+      "dialogBox": {
+        "top": 159.21060180664062,
+        "bottom": 718.8152160644531,
+        "vh": 844,
+        "fits": true
+      },
+      "count": "8"
+    },
+    "reducedMotion": {
+      "flag": true,
+      "active": 4,
+      "raw": 1,
+      "energy": 0,
+      "autoShown": false,
+      "queue": 0,
+      "alive": 0
+    },
+    "standalone": {
+      "title": "NOËL · 星夜颂歌 — 一场会发光的圣诞电影",
+      "fallbackHidden": true,
+      "loaderHidden": true,
+      "canvas": [
+        2520,
+        1575
+      ],
+      "resources": []
+    },
+    "fallback": {
+      "fallbackHidden": false,
+      "bodyClass": "no-webgl",
+      "fallbackText": "NOËL · MMXXVI\n\n星夜需要一点 WebGL 的光\n\n请使用开启了硬件加速的现代浏览器（Chrome / Edge / Safari / Firefo"
+    }
+  },
+  "issues": []
+}

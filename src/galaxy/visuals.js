@@ -1,0 +1,1634 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+import { createGlowTexture, createStarGlowTexture } from '../textures.js';
+import { createSparkleMaterial, createSparklePoints, colorToLinear } from '../world/common.js';
+import { TAU, clamp, lerp, makeRng, smoothstep } from '../utils.js';
+import {
+  BURST_CUES,
+  GALAXY_DURATION,
+  RING_CUES,
+  beatTime,
+  clamp01,
+  easeInOutCubic,
+  easeOutCubic,
+  impactEnvelope,
+  kickEnvelope,
+  lerp as mix,
+  smooth01,
+} from './timeline.js';
+
+/* -------------------------------------------------------------------------- */
+/*  Palettes                                                                   */
+/* -------------------------------------------------------------------------- */
+
+const PALETTE_HEX = {
+  ivory: '#fff3dc',
+  warm: '#ffe2ac',
+  gold: '#ffd07a',
+  amber: '#ffb35e',
+  ice: '#9fe9ff',
+  cyan: '#6ed9ff',
+  rose: '#ffa7df',
+  lavender: '#c9adff',
+  blue: '#79a9ff',
+};
+
+const PALETTE = Object.fromEntries(
+  Object.entries(PALETTE_HEX).map(([key, hex]) => [key, colorToLinear(hex)]),
+);
+
+function pickColor(rng, weighted) {
+  let roll = rng.next();
+  for (const [name, weight] of weighted) {
+    roll -= weight;
+    if (roll <= 0) return PALETTE[name] || PALETTE.ivory;
+  }
+  return PALETTE.ivory;
+}
+
+function brighten(rgb, boost) {
+  return [rgb[0] * boost, rgb[1] * boost, rgb[2] * boost];
+}
+
+function mixRgb(a, b, t) {
+  return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Shared shader pieces                                                       */
+/* -------------------------------------------------------------------------- */
+
+const GLINT_FRAGMENT = /* glsl */ `
+  uniform float uBoost;
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vGlint;
+
+  void main() {
+    vec2 p = gl_PointCoord - 0.5;
+    float d = length(p) * 2.0;
+    if (d > 1.0) discard;
+
+    float soft = max(0.0, 1.0 - d);
+    float core = pow(soft, 3.6) * 1.16;
+    float halo = pow(soft, 1.55) * 0.34;
+
+    float rayH = exp(-abs(p.y) * 175.0) * (1.0 - smoothstep(0.0, 0.5, abs(p.x)));
+    float rayV = exp(-abs(p.x) * 175.0) * (1.0 - smoothstep(0.0, 0.5, abs(p.y)));
+    float star = clamp(rayH + rayV, 0.0, 1.0);
+
+    float shape = mix(core + halo, core * 1.15 + star * 1.5, vGlint);
+    gl_FragColor = vec4(vColor * shape * uBoost * 1.02, vAlpha * clamp(shape * 1.2, 0.0, 1.5));
+  }
+`;
+
+const TREE_VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uPointScale;
+  uniform float uPixelRatio;
+  uniform float uPulse;
+
+  attribute vec3 aColor;
+  attribute float aSize;
+  attribute float aPhase;
+  attribute float aDelay;
+  attribute float aDur;
+  attribute float aSpin;
+  attribute float aSpeed;
+  attribute float aGlint;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vGlint;
+
+  void main() {
+    float local = clamp((uTime - (4.0 + aDelay)) / aDur, 0.0, 1.0);
+    float e = local * local * (3.0 - 2.0 * local);
+    float remain = 1.0 - e;
+    float remain2 = remain * remain;
+
+    float r = length(position.xz);
+    float a = atan(position.x, position.z);
+    a += remain2 * aSpin;
+    r *= 1.0 + remain2 * 1.68;
+
+    vec3 p = vec3(sin(a) * r, position.y + remain2 * (1.35 + 0.55 * sin(aSpin * 3.1 + aPhase)), cos(a) * r);
+    p.y += e * sin(uTime * 0.85 + aPhase) * 0.018;
+
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+
+    float tw = 0.62 + 0.28 * sin(uTime * aSpeed + aPhase) + 0.18 * sin(uTime * aSpeed * 2.31 + aPhase * 1.9);
+    float born = smoothstep(0.0, 0.14, local);
+    float size = aSize * (0.76 + 0.27 * tw + 0.22 * uPulse + 0.06 * aGlint);
+    gl_PointSize = max(1.0, size * uPointScale * uPixelRatio / max(0.8, -mv.z));
+
+    vColor = aColor * (0.97 + 0.3 * uPulse);
+    vAlpha = uOpacity * born * clamp(0.34 + 0.5 * tw + 0.17 * uPulse, 0.12, 1.45);
+    vGlint = aGlint;
+  }
+`;
+
+const ARC_VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uDrawScale;
+  uniform float uPointScale;
+  uniform float uPixelRatio;
+  uniform float uPulse;
+
+  attribute vec3 aColor;
+  attribute float aSize;
+  attribute float aPhase;
+  attribute float aU;
+  attribute float aArc;
+  attribute float aSpeed;
+  attribute float aGlint;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vGlint;
+
+  void main() {
+    float draw = clamp(uDrawScale + aArc * 0.0, 0.0, 1.08);
+    float visible = 1.0 - smoothstep(draw - 0.04, draw + 0.012, aU);
+    float head = smoothstep(draw - 0.32, draw, aU);
+    float tw = 0.45 + 0.55 * sin(uTime * aSpeed * 1.7 + aPhase);
+
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float size = aSize * (0.86 + 0.26 * tw + 0.2 * uPulse + 0.1 * aGlint + 0.16 * head);
+    gl_PointSize = max(1.0, size * uPointScale * uPixelRatio / max(0.8, -mv.z));
+
+    vColor = aColor * (1.0 + 0.38 * head + 0.24 * uPulse);
+    vAlpha = uOpacity * visible * (0.38 + 0.52 * tw) * (0.6 + 0.48 * head);
+    vGlint = aGlint;
+  }
+`;
+
+const BURST_VERTEX = /* glsl */ `
+  uniform float uTime;
+  uniform float uPointScale;
+  uniform float uPixelRatio;
+  uniform float uStart;
+  uniform float uOpacity;
+
+  attribute vec3 aDir;
+  attribute vec3 aColor;
+  attribute float aSpeed;
+  attribute float aSize;
+  attribute float aLife;
+  attribute float aPhase;
+  attribute float aGlint;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vGlint;
+
+  void main() {
+    float age = uTime - uStart;
+    float q = clamp(age / aLife, 0.0, 1.0);
+    float alive = step(0.0, age) * step(q, 0.999);
+
+    float safeAge = max(age, 0.0);
+    float travel = aSpeed * safeAge * exp(-safeAge * 0.55);
+    vec3 p = position + aDir * (aSpeed * travel);
+    p.y -= 0.21 * age * age;
+    p.x += sin(aPhase + age * 1.6) * 0.12 * q;
+    p.y += cos(aPhase * 1.3 + age * 1.35) * 0.1 * q;
+
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+
+    float tw = 0.7 + 0.3 * sin(age * 15.0 * aPhase + aPhase);
+    float size = aSize * (0.42 + 0.82 * (1.0 - q)) * (0.8 + 0.2 * tw);
+    gl_PointSize = min(48.0 * uPixelRatio, max(1.0, size * uPointScale * uPixelRatio / max(0.8, -mv.z)));
+
+    float fadeIn = smoothstep(0.0, 0.07, age);
+    float fadeOut = 1.0 - smoothstep(0.48, 1.0, q);
+    float nearFade = smoothstep(1.8, 3.8, -mv.z);
+    vColor = aColor;
+    vAlpha = uOpacity * alive * fadeIn * fadeOut * tw * nearFade * 1.15;
+    vGlint = aGlint;
+  }
+`;
+
+/* -------------------------------------------------------------------------- */
+/*  Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function makeSparkleField({ positions, colors, sizes, phases, speeds, pixelRatio, opacity = 1, twinkle = 0.6, boost = 1.6, renderOrder = 4 }) {
+  const material = createSparkleMaterial({ pixelRatio, opacity, twinkle, boost });
+  const points = createSparklePoints({ positions, colors, sizes, phases, speeds, material, renderOrder });
+  return { points, material, baseOpacity: opacity };
+}
+
+function createBackdropTextureUniforms() {
+  return { uTime: { value: 0 } };
+}
+
+const BACKDROP_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const BACKDROP_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  varying vec2 vUv;
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float v = 0.0, a = 0.5;
+    for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.04 + vec2(7.1, 3.7); a *= 0.5; }
+    return v;
+  }
+
+  void main() {
+    vec2 uv = vUv;
+    vec2 p = uv * vec2(1.78, 1.0);
+    float t = uTime * 0.008;
+    float n1 = fbm(p * 1.7 + vec2(t, -t * 0.25));
+    float n2 = fbm(p * 3.3 - vec2(t * 1.3, t * 0.6) + 11.3);
+    float n3 = fbm(vec2(p.x * 0.9 + 5.0, p.y * 1.5 + t * 0.5));
+
+    vec3 col = vec3(0.0025, 0.0035, 0.008);
+    col += vec3(0.008, 0.012, 0.03) * smoothstep(0.35, 0.82, n1);
+    col += vec3(0.022, 0.008, 0.026) * pow(smoothstep(0.5, 0.9, n2), 2.0) * 0.55;
+    col += vec3(0.004, 0.014, 0.022) * pow(smoothstep(0.42, 0.86, n3), 1.6) * (0.65 - p.y * 0.5);
+    col += vec3(0.006, 0.008, 0.018) * exp(-length((uv - vec2(0.56, 0.42)) * vec2(1.3, 1.5)) * 3.0);
+
+    // Soft horizontal aurora bands very far behind everything.
+    float band = exp(-pow((uv.y - 0.38 - 0.1 * sin(uv.x * 4.0 + t * 3.0)) * 9.0, 2.0));
+    col += vec3(0.003, 0.015, 0.024) * band * (0.35 + 0.65 * n1);
+
+    float halo = 1.0 - smoothstep(0.45, 0.98, length((uv - 0.5) * vec2(1.15, 1.2))) * 0.8;
+    col *= 0.35 + 0.65 * halo;
+
+    gl_FragColor = vec4(max(col, 0.0), 1.0);
+  }
+`;
+
+function createRingTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  const c = 256;
+  ctx.clearRect(0, 0, 512, 512);
+  ctx.globalCompositeOperation = 'lighter';
+
+  const drawRing = (radius, width, alpha) => {
+    const g = ctx.createRadialGradient(c, c, radius - width, c, c, radius + width);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.38, `rgba(255,255,255,${alpha * 0.35})`);
+    g.addColorStop(0.52, `rgba(255,255,255,${alpha})`);
+    g.addColorStop(0.68, `rgba(255,255,255,${alpha * 0.45})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(c, c, radius + width, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawRing(212, 18, 0.95);
+  drawRing(170, 5, 0.42);
+  drawRing(106, 3, 0.2);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function ringPoints({ rx, rz, count, colorMain, colorAccent, rng }) {
+  const positions = [];
+  const colors = [];
+  const sizes = [];
+  const phases = [];
+  const speeds = [];
+  for (let i = 0; i < count; i += 1) {
+    const a = (i / count) * TAU;
+    const jitter = rng.range(-0.025, 0.025);
+    positions.push(Math.cos(a) * (rx + jitter), Math.sin(a) * (rz + jitter), rng.range(-0.03, 0.03));
+    const isNode = i % 20 === 0;
+    const col = isNode ? colorAccent : colorMain;
+    colors.push(...brighten(col, isNode ? rng.range(1.2, 1.65) : rng.range(0.7, 1.15)));
+    sizes.push(isNode ? rng.range(0.085, 0.13) : rng.range(0.016, 0.038));
+    phases.push(rng.range(0, TAU));
+    speeds.push(rng.range(1.0, 3.2));
+  }
+  return { positions, colors, sizes, phases, speeds };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Scene                                                                      */
+/* -------------------------------------------------------------------------- */
+
+export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) {
+  const rng = makeRng(25122026);
+
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !mobile,
+    alpha: false,
+    powerPreference: 'high-performance',
+    preserveDrawingBuffer: false,
+    stencil: false,
+  });
+  renderer.setPixelRatio(pixelRatio);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#02040a');
+  const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 140);
+
+  const glowTex = createGlowTexture();
+  const starTex = createStarGlowTexture();
+  const ringTex = createRingTexture();
+
+  const timedMaterials = [];
+  const registerTimed = (material) => {
+    timedMaterials.push(material);
+    return material;
+  };
+
+  /* ------------------------------ backdrop ------------------------------- */
+
+  const backdropMaterial = new THREE.ShaderMaterial({
+    uniforms: createBackdropTextureUniforms(),
+    vertexShader: BACKDROP_VERTEX,
+    fragmentShader: BACKDROP_FRAGMENT,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(86, 50), backdropMaterial);
+  backdrop.position.set(0, 5, -25);
+  backdrop.renderOrder = -100;
+  backdrop.frustumCulled = false;
+  scene.add(backdrop);
+
+  // Frozen starfield around the whole stage.
+  {
+    const positions = [];
+    const colors = [];
+    const sizes = [];
+    const phases = [];
+    const speeds = [];
+    for (let i = 0; i < (mobile ? 1300 : 2200); i += 1) {
+      const a = rng.range(0, TAU);
+      const radius = rng.range(5.5, 26);
+      positions.push(
+        Math.cos(a) * radius,
+        rng.range(-2, 18),
+        Math.sin(a) * radius - rng.range(2, 9),
+      );
+      const c = pickColor(rng, [
+        ['ivory', 0.42],
+        ['warm', 0.24],
+        ['ice', 0.22],
+        ['lavender', 0.08],
+        ['rose', 0.04],
+      ]);
+      colors.push(...brighten(c, rng.range(0.45, 1.15) * (rng.next() < 0.04 ? 1.45 : 1)));
+      sizes.push(rng.range(0.028, 0.08) * (rng.next() < 0.05 ? 1.35 : 1));
+      phases.push(rng.range(0, TAU));
+      speeds.push(rng.range(0.3, 1.7));
+    }
+    const stars = makeSparkleField({
+      positions,
+      colors,
+      sizes,
+      phases,
+      speeds,
+      pixelRatio,
+      opacity: 0.6,
+      twinkle: 0.72,
+      boost: 1.12,
+      renderOrder: -5,
+    });
+    registerTimed(stars.material);
+    stars.material.uniforms.uOpacity.value = stars.baseOpacity;
+    scene.add(stars.points);
+  }
+
+  /* ------------------------------ portal --------------------------------- */
+
+  const portal = new THREE.Group();
+  portal.position.set(0, 2.3, 0);
+  scene.add(portal);
+
+  const portalDisc = new THREE.Group();
+  portalDisc.rotation.x = -0.12;
+  portal.add(portalDisc);
+
+  const portalDiscField = (() => {
+    const positions = [];
+    const colors = [];
+    const sizes = [];
+    const phases = [];
+    const speeds = [];
+    const count = mobile ? 1700 : 2700;
+    for (let i = 0; i < count; i += 1) {
+      const r = 0.12 + Math.pow(rng.next(), 0.62) * 2.15;
+      const arm = rng.int(0, 2);
+      const angle = arm * (TAU / 3) + r * 2.65 + rng.range(-0.34, 0.34) * (1.25 - r * 0.12);
+      positions.push(
+        Math.cos(angle) * r,
+        rng.range(-0.085, 0.085) * (1.1 - r * 0.14),
+        Math.sin(angle) * r,
+      );
+      const col = r < 0.6
+        ? pickColor(rng, [['ivory', 0.75], ['warm', 0.25]])
+        : r < 1.5
+          ? pickColor(rng, [['gold', 0.36], ['warm', 0.22], ['ivory', 0.3], ['ice', 0.12]])
+          : pickColor(rng, [['ice', 0.34], ['gold', 0.25], ['ivory', 0.24], ['rose', 0.1], ['cyan', 0.07]]);
+      colors.push(...brighten(col, rng.range(0.82, 1.35) * (r < 0.7 ? 1.1 : 1)));
+      sizes.push(rng.range(0.022, 0.055) * (rng.next() < 0.04 ? 1.4 : 1));
+      phases.push(rng.range(0, TAU));
+      speeds.push(rng.range(0.9, 3.0));
+    }
+    const field = makeSparkleField({
+      positions,
+      colors,
+      sizes,
+      phases,
+      speeds,
+      pixelRatio,
+      opacity: 1,
+      twinkle: 0.42,
+      boost: 1.34,
+      renderOrder: 4,
+    });
+    registerTimed(field.material);
+    portalDisc.add(field.points);
+    return field;
+  })();
+
+  const portalCoreGlowMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color('#ffe3ae').multiplyScalar(1.15),
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const portalCoreGlow = new THREE.Sprite(portalCoreGlowMat);
+  portalCoreGlow.scale.setScalar(1.85);
+  portalCoreGlow.position.y = 0.02;
+  portalDisc.add(portalCoreGlow);
+
+  const portalCoreStarMat = new THREE.SpriteMaterial({
+    map: starTex,
+    color: new THREE.Color('#fff3d6'),
+    transparent: true,
+    opacity: 0.4,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const portalCoreStar = new THREE.Sprite(portalCoreStarMat);
+  portalCoreStar.scale.setScalar(2.25);
+  portalCoreStar.position.y = 0.04;
+  portalCoreStar.renderOrder = 9;
+  portalDisc.add(portalCoreStar);
+
+  const portalRings = [];
+  const portalRingSpecs = [
+    { rx: 2.95, rz: 2.25, tiltX: 0.11, tiltZ: -0.1, speed: 0.1, color: PALETTE.warm, accent: PALETTE.ivory },
+    { rx: 2.25, rz: 1.47, tiltX: 0.86, tiltZ: 0.32, speed: -0.19, color: PALETTE.ice, accent: PALETTE.ivory },
+    { rx: 2.4, rz: 1.62, tiltX: -0.88, tiltZ: -0.43, speed: 0.15, color: PALETTE.gold, accent: PALETTE.rose },
+    { rx: 3.12, rz: 2.4, tiltX: 0.13, tiltZ: 0.36, speed: -0.085, color: PALETTE.cyan, accent: PALETTE.ivory },
+  ];
+  portalRingSpecs.forEach((spec, index) => {
+    const tilt = new THREE.Group();
+    tilt.rotation.set(spec.tiltX, 0, spec.tiltZ);
+    portal.add(tilt);
+    const spin = new THREE.Group();
+    tilt.add(spin);
+
+    const ringField = ringPoints({
+      rx: spec.rx,
+      rz: spec.rz,
+      count: mobile ? 380 : 620,
+      colorMain: spec.color,
+      colorAccent: spec.accent,
+      rng,
+    });
+    const field = makeSparkleField({
+      ...ringField,
+      pixelRatio,
+      opacity: 1,
+      twinkle: 0.5,
+      boost: 1.38,
+      renderOrder: 6,
+    });
+    registerTimed(field.material);
+    spin.add(field.points);
+
+    const torusMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(index % 2 === 0 ? '#ffd995' : spec.color).lerp(new THREE.Color('#ffe8ba'), 0.16),
+      transparent: true,
+      opacity: 0.32,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0058, 5, 150), torusMat);
+    torus.scale.set(spec.rx, spec.rz, 1);
+    spin.add(torus);
+
+    portalRings.push({ tilt, spin, field, torus, torusMat, speed: spec.speed, phase: index * 1.4 });
+  });
+
+  /* ------------------------------ floor galaxy --------------------------- */
+
+  const floorGroup = new THREE.Group();
+  floorGroup.position.y = 0.07;
+  scene.add(floorGroup);
+
+  const floorField = (() => {
+    const positions = [];
+    const colors = [];
+    const sizes = [];
+    const phases = [];
+    const speeds = [];
+    const baseCount = mobile ? 4000 : 6200;
+
+    for (let i = 0; i < baseCount; i += 1) {
+      const r = 0.5 + Math.pow(rng.next(), 1.48) * 4.7;
+      const arm = rng.int(0, 2);
+      const angle = arm * (TAU / 3) + r * 1.3 + rng.range(-0.36, 0.36) * (1.3 - r * 0.12);
+      positions.push(Math.cos(angle) * r, rng.range(-0.055, 0.055), Math.sin(angle) * r);
+      const col = r < 1.45
+        ? pickColor(rng, [['ice', 0.42], ['ivory', 0.3], ['cyan', 0.16], ['gold', 0.12]])
+        : r < 3.2
+          ? pickColor(rng, [['gold', 0.3], ['ice', 0.26], ['cyan', 0.16], ['ivory', 0.22], ['rose', 0.06]])
+          : pickColor(rng, [['gold', 0.38], ['ivory', 0.24], ['ice', 0.2], ['cyan', 0.1], ['rose', 0.08]]);
+      colors.push(...brighten(col, rng.range(0.78, 1.42)));
+      sizes.push(rng.range(0.024, 0.058) * (rng.next() < 0.035 ? 1.4 : 1));
+      phases.push(rng.range(0, TAU));
+      speeds.push(rng.range(0.9, 2.8));
+    }
+
+    // Concentric ring bands — the shimmering "galaxy pool" around the trunk.
+    const bands = [1.45, 2.0, 2.55, 3.15, 3.82, 4.5, 5.15];
+    const bandCount = mobile ? 130 : 195;
+    bands.forEach((band, bandIndex) => {
+      for (let j = 0; j < bandCount; j += 1) {
+        const angle = rng.range(0, TAU);
+        const r = band + rng.range(-0.055, 0.055);
+        positions.push(Math.cos(angle) * r, rng.range(-0.03, 0.03), Math.sin(angle) * r);
+        const col = bandIndex % 2 === 0
+          ? pickColor(rng, [['ice', 0.46], ['cyan', 0.24], ['ivory', 0.3]])
+          : pickColor(rng, [['gold', 0.5], ['warm', 0.24], ['ivory', 0.26]]);
+        colors.push(...brighten(col, rng.range(0.84, 1.44)));
+        sizes.push(rng.range(0.026, 0.058));
+        phases.push(rng.range(0, TAU));
+        speeds.push(rng.range(0.8, 2.5));
+      }
+    });
+
+    const field = makeSparkleField({
+      positions,
+      colors,
+      sizes,
+      phases,
+      speeds,
+      pixelRatio,
+      opacity: 1,
+      twinkle: 0.68,
+      boost: 1.4,
+      renderOrder: 4,
+    });
+    registerTimed(field.material);
+    floorGroup.add(field.points);
+    return field;
+  })();
+
+  const floorRingLines = [];
+  [1.65, 2.35, 3.05, 3.78, 4.52, 5.22].forEach((radius, index) => {
+    const material = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(index % 2 ? '#ffd794' : '#91e6ff'),
+      transparent: true,
+      opacity: 0.16,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.011, 4, 200), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = 0.035;
+    floorGroup.add(mesh);
+    floorRingLines.push({ mesh, material, radius, phase: index * 0.8 });
+  });
+
+  const floorGlowMat = new THREE.MeshBasicMaterial({
+    map: glowTex,
+    color: new THREE.Color('#ffd08b'),
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const floorGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), floorGlowMat);
+  floorGlow.rotation.x = -Math.PI / 2;
+  floorGlow.scale.set(11.5, 9.4, 1);
+  floorGlow.position.y = -0.02;
+  floorGlow.renderOrder = 1;
+  floorGroup.add(floorGlow);
+
+  const floorBlueGlowMat = new THREE.MeshBasicMaterial({
+    map: glowTex,
+    color: new THREE.Color('#59d5ff'),
+    transparent: true,
+    opacity: 0.1,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const floorBlueGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), floorBlueGlowMat);
+  floorBlueGlow.rotation.x = -Math.PI / 2;
+  floorBlueGlow.scale.set(6.6, 5.2, 1);
+  floorBlueGlow.position.y = 0.02;
+  floorBlueGlow.renderOrder = 2;
+  floorGroup.add(floorBlueGlow);
+
+  /* ------------------------------ gold cone ------------------------------ */
+
+  const coneGroup = new THREE.Group();
+  coneGroup.position.y = 0.16;
+  scene.add(coneGroup);
+  const coneField = (() => {
+    const positions = [];
+    const colors = [];
+    const sizes = [];
+    const phases = [];
+    const speeds = [];
+    for (let i = 0; i < 880; i += 1) {
+      const u = Math.pow(rng.next(), 0.86);
+      const y = u * 1.28;
+      const radius = (1 - u) * 0.42 * (0.80 + rng.next() * 0.22);
+      const angle = rng.range(0, TAU);
+      positions.push(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+      const c = pickColor(rng, [['gold', 0.5], ['warm', 0.3], ['ivory', 0.2]]);
+      colors.push(...brighten(c, rng.range(0.88, 1.4)));
+      sizes.push(rng.range(0.024, 0.054));
+      phases.push(rng.range(0, TAU));
+      speeds.push(rng.range(1.5, 3.8));
+    }
+    const field = makeSparkleField({
+      positions,
+      colors,
+      sizes,
+      phases,
+      speeds,
+      pixelRatio,
+      opacity: 1,
+      twinkle: 0.68,
+      boost: 1.28,
+      renderOrder: 5,
+    });
+    registerTimed(field.material);
+    coneGroup.add(field.points);
+    return field;
+  })();
+
+  const coneGlowMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color('#ffd07b'),
+    transparent: true,
+    opacity: 0.3,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const coneGlow = new THREE.Sprite(coneGlowMat);
+  coneGlow.position.set(0, 0.58, 0);
+  coneGlow.scale.setScalar(1.35);
+  coneGroup.add(coneGlow);
+
+  /* ------------------------------ fountain arcs --------------------------- */
+
+  const arcRoot = new THREE.Group();
+  scene.add(arcRoot);
+
+  const ARC_COUNT = 28;
+  const ARC_STEPS = 126;
+  const arcPointsData = [];
+  const arcLines = [];
+  const arcRng = makeRng(7212026);
+
+  for (let arcIndex = 0; arcIndex < ARC_COUNT; arcIndex += 1) {
+    const azimuth = -Math.PI + (arcIndex / ARC_COUNT) * TAU + arcRng.range(-0.09, 0.09);
+    // The peacock-wing profile is tallest at the left/right edges.
+    const wing = Math.abs(Math.sin(azimuth));
+    const radius = mix(3.05, 5.55, Math.pow(wing, 0.8)) + arcRng.range(-0.32, 0.32);
+    const peak = mix(2.95, 4.75, Math.pow(wing, 0.72)) + arcRng.range(-0.24, 0.28);
+    const ax = Math.cos(azimuth);
+    const az = Math.sin(azimuth);
+    const phase = arcRng.range(0, TAU);
+    const linePositions = [];
+    const lineColors = [];
+
+    for (let step = 0; step < ARC_STEPS; step += 1) {
+      const s = step / (ARC_STEPS - 1);
+      const radial = radius * Math.pow(s, 0.92);
+      const y = 0.98 * Math.pow(1 - s, 1.8) + peak * Math.sin(Math.PI * Math.pow(s, 0.82)) * (1 - 0.12 * s);
+      const cx = ax * radial;
+      const cz = az * radial;
+      const c = mixRgb(PALETTE.gold, PALETTE.ivory, smoothstep(0.05, 0.42, s));
+      const tipColor = mixRgb(c, wing > 0.6 ? PALETTE.ice : PALETTE.rose, smoothstep(0.42, 0.92, s) * 0.75);
+      linePositions.push(cx, y, cz);
+      lineColors.push(...brighten(tipColor, 0.98));
+
+      const copies = step % 2 === 0 ? 3 : 2;
+      for (let copy = 0; copy < copies; copy += 1) {
+        const jitter = arcRng.range(-0.07, 0.07);
+        const vertical = arcRng.range(-0.065, 0.065);
+        const col = s > 0.45 && arcRng.next() < 0.22
+          ? pickColor(arcRng, [['rose', 0.4], ['lavender', 0.3], ['ice', 0.3]])
+          : arcRng.next() < 0.16
+            ? pickColor(arcRng, [['gold', 0.6], ['amber', 0.4]])
+            : pickColor(arcRng, [['ivory', 0.62], ['warm', 0.3], ['ice', 0.08]]);
+        arcPointsData.push({
+          x: cx - az * jitter + ax * vertical * 0.4,
+          y: y + vertical,
+          z: cz + ax * jitter + az * vertical * 0.4,
+          color: brighten(col, arcRng.range(0.8, 1.35)),
+          size: arcRng.range(0.022, 0.052) * (arcRng.next() < 0.03 ? 1.45 : 1),
+          phase: arcRng.range(0, TAU),
+          u: clamp01(s + arcRng.range(-0.012, 0.012)),
+          arc: arcIndex,
+          speed: arcRng.range(0.8, 2.2),
+          glint: arcRng.next() < 0.03 ? 1 : 0,
+        });
+      }
+    }
+
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePositions, 3));
+    lineGeo.setAttribute('color', new THREE.Float32BufferAttribute(lineColors, 3));
+    const lineMat = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(lineGeo, lineMat);
+    line.frustumCulled = false;
+    line.renderOrder = 4;
+    arcRoot.add(line);
+    arcLines.push({ line, material: lineMat, geometry: lineGeo, phase });
+  }
+
+  const arcMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uDrawScale: { value: 0 },
+      uPointScale: { value: 1200 },
+      uPixelRatio: { value: pixelRatio },
+      uPulse: { value: 0 },
+      uBoost: { value: 1.45 },
+    },
+    vertexShader: ARC_VERTEX,
+    fragmentShader: GLINT_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  registerTimed(arcMaterial);
+  const arcGeometry = new THREE.BufferGeometry();
+  arcGeometry.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute(arcPointsData.flatMap((p) => [p.x, p.y, p.z]), 3),
+  );
+  arcGeometry.setAttribute(
+    'aColor',
+    new THREE.Float32BufferAttribute(arcPointsData.flatMap((p) => p.color), 3),
+  );
+  arcGeometry.setAttribute('aSize', new THREE.Float32BufferAttribute(arcPointsData.map((p) => p.size), 1));
+  arcGeometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(arcPointsData.map((p) => p.phase), 1));
+  arcGeometry.setAttribute('aU', new THREE.Float32BufferAttribute(arcPointsData.map((p) => p.u), 1));
+  arcGeometry.setAttribute('aArc', new THREE.Float32BufferAttribute(arcPointsData.map((p) => p.arc), 1));
+  arcGeometry.setAttribute('aSpeed', new THREE.Float32BufferAttribute(arcPointsData.map((p) => p.speed), 1));
+  arcGeometry.setAttribute('aGlint', new THREE.Float32BufferAttribute(arcPointsData.map((p) => p.glint), 1));
+  const arcPoints = new THREE.Points(arcGeometry, arcMaterial);
+  arcPoints.frustumCulled = false;
+  arcPoints.renderOrder = 6;
+  arcRoot.add(arcPoints);
+
+  const fountainCoreMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color('#fff0cf').multiplyScalar(1.1),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const fountainCore = new THREE.Sprite(fountainCoreMat);
+  fountainCore.position.set(0, 1.15, 0);
+  fountainCore.scale.setScalar(2.2);
+  arcRoot.add(fountainCore);
+
+  /* --------------------------------- tree --------------------------------- */
+
+  const treeGroup = new THREE.Group();
+  scene.add(treeGroup);
+
+  const treeHazeMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color('#ffd694'),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const treeHaze = new THREE.Sprite(treeHazeMat);
+  treeHaze.position.set(0, 3.55, -1.0);
+  treeHaze.scale.set(5.6, 6.8, 1);
+  treeHaze.renderOrder = 2;
+  scene.add(treeHaze);
+
+  function coneRadius(y) {
+    const q = clamp01((y - 0.55) / (6.75 - 0.55));
+    return 0.048 + 2.42 * Math.pow(1 - q, 1.06) * (1 + 0.035 * Math.sin(q * 34));
+  }
+
+  const treeData = {
+    positions: [],
+    colors: [],
+    sizes: [],
+    phases: [],
+    delays: [],
+    durs: [],
+    spins: [],
+    speeds: [],
+    glints: [],
+  };
+
+  const treeColorWeights = [
+    ['ivory', 0.36],
+    ['warm', 0.28],
+    ['gold', 0.2],
+    ['ice', 0.06],
+    ['rose', 0.05],
+    ['lavender', 0.02],
+    ['cyan', 0.03],
+  ];
+  const tierColorWeights = [
+    ['ivory', 0.38],
+    ['warm', 0.28],
+    ['gold', 0.2],
+    ['ice', 0.05],
+    ['rose', 0.05],
+    ['cyan', 0.04],
+  ];
+
+  const addTreeParticle = (x, y, z, colorRgb, size, { glint = 0, boost = 1.0 } = {}) => {
+    const height01 = clamp01((y - 0.55) / 6.3);
+    treeData.positions.push(x, y, z);
+    treeData.colors.push(...brighten(colorRgb, boost));
+    treeData.sizes.push(size * (glint ? 1 : 1));
+    treeData.phases.push(rng.range(0, TAU));
+    treeData.delays.push(0.08 + 0.6 * (1 - height01) + rng.range(0, 0.72));
+    treeData.durs.push(1.04 + rng.range(0, 0.56) + height01 * 0.22);
+    treeData.spins.push(rng.range(1.0, 1.9) * (rng.next() < 0.22 ? 1.2 : 1));
+    treeData.speeds.push(rng.range(1.0, 3.3));
+    treeData.glints.push(glint);
+  };
+
+  // 1) Ruffled light tiers — the iconic scalloped silhouette.
+  const tierCount = 10;
+  for (let tier = 0; tier < tierCount; tier += 1) {
+    const f = (tier + 0.55) / tierCount;
+    const y = mix(0.72, 6.58, Math.pow(f, 0.94));
+    const radius = coneRadius(y);
+    const lobes = 6 + (tier % 2);
+    const wave = 0.17 * radius + 0.04;
+    const count = Math.round(380 + radius * 155);
+    const offset = tier * 0.67;
+    for (let j = 0; j < count; j += 1) {
+      const phi = (j / count) * TAU + offset;
+      const ruffle = 1 + 0.035 * Math.sin(5 * phi + tier * 1.4);
+      const x = Math.sin(phi) * radius * ruffle;
+      const z = Math.cos(phi) * radius * ruffle;
+      const py = y + wave * Math.cos(lobes * phi + tier * 0.8) + rng.range(-0.03, 0.03);
+      const col = pickColor(rng, tierColorWeights);
+      addTreeParticle(x, py, z, col, rng.range(0.019, 0.049), { boost: rng.range(0.95, 1.45) });
+    }
+
+    // Fine blue-white inner ring, tucked just behind each ruffle.
+    const insetCount = 72;
+    for (let j = 0; j < insetCount; j += 1) {
+      const phi = (j / insetCount) * TAU + offset + 0.2;
+      const r2 = radius * 0.83;
+      const x = Math.sin(phi) * r2;
+      const z = Math.cos(phi) * r2;
+      const py = y + 0.08 + wave * 0.45 * Math.cos(lobes * phi + tier * 0.8 + 0.6);
+      const col = pickColor(rng, [['ice', 0.36], ['ivory', 0.34], ['gold', 0.16], ['rose', 0.14]]);
+      addTreeParticle(x, py, z, col, rng.range(0.016, 0.036), { boost: rng.range(0.8, 1.22) });
+    }
+  }
+
+  // 2) Draped spiral garlands that stitch the tiers together.
+  const strandCount = 7;
+  const strandSteps = 590;
+  for (let strand = 0; strand < strandCount; strand += 1) {
+    for (let j = 0; j < strandSteps; j += 1) {
+      const u = j / (strandSteps - 1);
+      const y = mix(0.62, 6.78, Math.pow(u, 0.96));
+      const radius = coneRadius(y) * 1.032;
+      const phi = u * TAU * 4.45 + strand * (TAU / strandCount) + 0.045 * Math.sin(u * 25 + strand);
+      const drape = 0.075 * radius * Math.abs(Math.sin(phi * 0.5 + strand * 1.3));
+      const x = Math.sin(phi) * radius;
+      const z = Math.cos(phi) * radius;
+      const col = strand % 3 === 0
+        ? pickColor(rng, [['ice', 0.38], ['ivory', 0.4], ['rose', 0.22]])
+        : pickColor(rng, [['warm', 0.32], ['ivory', 0.38], ['gold', 0.2], ['ice', 0.1]]);
+      addTreeParticle(x, y - drape, z, col, rng.range(0.02, 0.042), { boost: rng.range(0.9, 1.28) });
+    }
+  }
+
+  // 3) Free-floating dust that fills the negative space of the cone.
+  const dustCount = mobile ? 2400 : 3600;
+  for (let i = 0; i < dustCount; i += 1) {
+    const y = rng.range(0.5, 6.92);
+    const radius = coneRadius(y) * rng.range(0.25, 1.05);
+    const phi = rng.range(0, TAU);
+    const col = pickColor(rng, treeColorWeights);
+    addTreeParticle(
+      Math.sin(phi) * radius,
+      y + rng.range(-0.14, 0.14),
+      Math.cos(phi) * radius,
+      col,
+      rng.range(0.015, 0.04),
+      { boost: rng.range(0.78, 1.22) },
+    );
+  }
+
+  // 4) Larger four-point glints that give the tree its jewellery-like sparkle.
+  const glintCount = mobile ? 180 : 280;
+  for (let i = 0; i < glintCount; i += 1) {
+    const y = rng.range(0.72, 6.9);
+    const radius = coneRadius(y) * rng.range(0.92, 1.055);
+    const phi = rng.range(0, TAU);
+    const col = pickColor(rng, [['ivory', 0.34], ['gold', 0.28], ['warm', 0.1], ['ice', 0.12], ['rose', 0.11], ['lavender', 0.05]]);
+    addTreeParticle(
+      Math.sin(phi) * radius,
+      y + rng.range(-0.08, 0.08),
+      Math.cos(phi) * radius,
+      col,
+      rng.range(0.105, 0.175),
+      { glint: 1, boost: rng.range(1.35, 1.78) },
+    );
+  }
+
+  const treeGeometry = new THREE.BufferGeometry();
+  treeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(treeData.positions, 3));
+  treeGeometry.setAttribute('aColor', new THREE.Float32BufferAttribute(treeData.colors, 3));
+  treeGeometry.setAttribute('aSize', new THREE.Float32BufferAttribute(treeData.sizes, 1));
+  treeGeometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(treeData.phases, 1));
+  treeGeometry.setAttribute('aDelay', new THREE.Float32BufferAttribute(treeData.delays, 1));
+  treeGeometry.setAttribute('aDur', new THREE.Float32BufferAttribute(treeData.durs, 1));
+  treeGeometry.setAttribute('aSpin', new THREE.Float32BufferAttribute(treeData.spins, 1));
+  treeGeometry.setAttribute('aSpeed', new THREE.Float32BufferAttribute(treeData.speeds, 1));
+  treeGeometry.setAttribute('aGlint', new THREE.Float32BufferAttribute(treeData.glints, 1));
+
+  const treeMaterial = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOpacity: { value: 1 },
+      uPointScale: { value: 1200 },
+      uPixelRatio: { value: pixelRatio },
+      uPulse: { value: 0 },
+      uBoost: { value: 1.46 },
+    },
+    vertexShader: TREE_VERTEX,
+    fragmentShader: GLINT_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  registerTimed(treeMaterial);
+  const treePoints = new THREE.Points(treeGeometry, treeMaterial);
+  treePoints.frustumCulled = false;
+  treePoints.renderOrder = 6;
+  treeGroup.add(treePoints);
+
+  // Long luminous threads woven into the tree, drawn on like light calligraphy.
+  const treeThreadLines = [];
+  for (let strand = 0; strand < strandCount; strand += 1) {
+    const count = 250;
+    const positions = [];
+    const colors = [];
+    for (let j = 0; j < count; j += 1) {
+      const u = j / (count - 1);
+      const y = mix(0.62, 6.78, Math.pow(u, 0.96));
+      const radius = coneRadius(y) * 1.036;
+      const phi = u * TAU * 4.45 + strand * (TAU / strandCount) + 0.045 * Math.sin(u * 25 + strand);
+      const drape = 0.075 * radius * Math.abs(Math.sin(phi * 0.5 + strand * 1.3));
+      positions.push(Math.sin(phi) * radius, y - drape, Math.cos(phi) * radius);
+      const c = j % 5 === 0
+        ? PALETTE.ice
+        : strand % 2 === 0
+          ? PALETTE.ivory
+          : PALETTE.gold;
+      colors.push(...brighten(c, 0.9));
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const material = new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geometry, material);
+    line.frustumCulled = false;
+    line.renderOrder = 5;
+    treeGroup.add(line);
+    treeThreadLines.push({ line, geometry, material, strand, count });
+  }
+
+  /* ------------------------------- top atom ------------------------------- */
+
+  const topAtom = new THREE.Group();
+  topAtom.position.set(0, 7.08, 0);
+  scene.add(topAtom);
+
+  const atomRings = [];
+  const atomSpecs = [
+    { radius: 0.62, tube: 0.011, rx: Math.PI / 2, rz: 0, speed: 0.28, color: '#ffe8bd' },
+    { radius: 0.56, tube: 0.009, rx: 1.02, rz: 0.44, speed: -0.42, color: '#bfefff' },
+    { radius: 0.58, tube: 0.009, rx: -1.05, rz: -0.4, speed: 0.36, color: '#ffe0a1' },
+  ];
+  atomSpecs.forEach((spec, index) => {
+    const pivot = new THREE.Group();
+    pivot.rotation.set(spec.rx, index * 0.8, spec.rz);
+    topAtom.add(pivot);
+    const spin = new THREE.Group();
+    pivot.add(spin);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(spec.color),
+      transparent: true,
+      opacity: 0.6,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(spec.radius, spec.tube, 6, 108), mat);
+    spin.add(ring);
+    atomRings.push({ spin, mat, speed: spec.speed, phase: index * 1.7 });
+  });
+
+  const topGlowMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color('#ffe8b8').multiplyScalar(1.12),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const topGlow = new THREE.Sprite(topGlowMat);
+  topGlow.scale.setScalar(1.35);
+  topAtom.add(topGlow);
+
+  const topStarMat = new THREE.SpriteMaterial({
+    map: starTex,
+    color: new THREE.Color('#fff3d7'),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const topStar = new THREE.Sprite(topStarMat);
+  topStar.scale.setScalar(2.05);
+  topStar.position.z = 0.05;
+  topStar.renderOrder = 10;
+  topAtom.add(topStar);
+
+  /* ------------------------------ ring waves ------------------------------ */
+
+  const shockRings = RING_CUES.map((cue, index) => {
+    const isBlue = index % 3 === 1;
+    const material = new THREE.MeshBasicMaterial({
+      map: ringTex,
+      color: new THREE.Color(isBlue ? '#8de3ff' : index % 3 === 2 ? '#ffe5b7' : '#ffd089'),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = index * 0.7;
+    mesh.position.y = 0.085;
+    mesh.visible = false;
+    mesh.renderOrder = 3;
+    scene.add(mesh);
+    return { cue, mesh, material, index };
+  });
+
+  /* ------------------------------ dust bursts ----------------------------- */
+
+  const burstSystems = [];
+
+  const createBurstSystem = (cue, count, overrides = {}) => {
+    const positions = [];
+    const dirs = [];
+    const colors = [];
+    const speeds = [];
+    const sizes = [];
+    const lives = [];
+    const phases = [];
+    const glints = [];
+    const brng = makeRng(8000 + Math.round(cue.t * 1000));
+
+    for (let i = 0; i < count; i += 1) {
+      positions.push(...cue.origin);
+      // Spherical scatter, slightly compressed toward the camera plane so it fills the frame evenly.
+      const theta = brng.range(0, TAU);
+      const z = brng.range(-1, 1);
+      const radial = Math.sqrt(Math.max(0, 1 - z * z));
+      dirs.push(Math.cos(theta) * radial, Math.sin(theta) * radial + (overrides.upBias ?? 0.16), z * 0.82);
+      const col = pickColor(brng, overrides.palette || [
+        ['ivory', 0.33],
+        ['gold', 0.24],
+        ['ice', 0.17],
+        ['rose', 0.14],
+        ['lavender', 0.08],
+        ['cyan', 0.04],
+      ]);
+      colors.push(...brighten(col, brng.range(0.88, 1.52)));
+      speeds.push(brng.range(overrides.minSpeed ?? 2.6, overrides.maxSpeed ?? 7.6));
+      const glint = brng.next() < 0.09 ? 1 : 0;
+      sizes.push(brng.range(0.03, 0.078) * (glint ? 2.0 : 1));
+      lives.push(brng.range(overrides.minLife ?? 1.25, overrides.maxLife ?? 2.75));
+      phases.push(brng.range(0, TAU));
+      glints.push(glint);
+    }
+
+    const material = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uPointScale: { value: 1200 },
+        uPixelRatio: { value: pixelRatio },
+        uStart: { value: cue.t },
+        uOpacity: { value: 1 - Math.max(0, -cue.strength) },
+        uBoost: { value: 1.3 },
+      },
+      vertexShader: BURST_VERTEX,
+      fragmentShader: GLINT_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    registerTimed(material);
+    material.uniforms.uOpacity.value = 1;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('aDir', new THREE.Float32BufferAttribute(dirs, 3));
+    geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('aSpeed', new THREE.Float32BufferAttribute(speeds, 1));
+    geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
+    geometry.setAttribute('aLife', new THREE.Float32BufferAttribute(lives, 1));
+    geometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(phases, 1));
+    geometry.setAttribute('aGlint', new THREE.Float32BufferAttribute(glints, 1));
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    points.renderOrder = 8;
+    scene.add(points);
+    burstSystems.push({ points, material, start: cue.t });
+  };
+
+  BURST_CUES.forEach((cue, index) => {
+    const scale = cue.strength;
+    createBurstSystem(cue, Math.round((mobile ? 2800 : 5200) * (0.44 + 0.56 * scale)), {
+      minSpeed: 4.2 + scale * 2.8,
+      maxSpeed: 8.0 + scale * 6.0,
+      minLife: 1.25,
+      maxLife: 2.9,
+      upBias: index === 0 ? 0.12 : 0.2,
+    });
+  });
+
+  /* ---------------------------- floating motes ---------------------------- */
+
+  const motes = (() => {
+    const positions = [];
+    const colors = [];
+    const sizes = [];
+    const phases = [];
+    const speeds = [];
+    for (let i = 0; i < (mobile ? 220 : 360); i += 1) {
+      const a = rng.range(0, TAU);
+      const r = rng.range(1.2, 6.8);
+      positions.push(Math.cos(a) * r, rng.range(0.4, 8.6), Math.sin(a) * r);
+      const c = pickColor(rng, [['ivory', 0.4], ['gold', 0.3], ['ice', 0.18], ['rose', 0.12]]);
+      colors.push(...brighten(c, rng.range(0.6, 1.0)));
+      sizes.push(rng.range(0.018, 0.046));
+      phases.push(rng.range(0, TAU));
+      speeds.push(rng.range(0.4, 1.25));
+    }
+    const field = makeSparkleField({
+      positions,
+      colors,
+      sizes,
+      phases,
+      speeds,
+      pixelRatio,
+      opacity: 0.4,
+      twinkle: 0.82,
+      boost: 1.0,
+      renderOrder: 5,
+    });
+    registerTimed(field.material);
+    field.material.uniforms.uOpacity.value = 0.32;
+    scene.add(field.points);
+    return field;
+  })();
+
+  /* ------------------------------ light flashes --------------------------- */
+
+  const flashMat = new THREE.SpriteMaterial({
+    map: glowTex,
+    color: new THREE.Color('#ffe3ad'),
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const flash = new THREE.Sprite(flashMat);
+  flash.position.set(0, 3.4, 1.8);
+  flash.scale.setScalar(18);
+  flash.renderOrder = 12;
+  scene.add(flash);
+
+  /* ------------------------------ post stack ------------------------------ */
+
+  const GradeShader = {
+    uniforms: {
+      tDiffuse: { value: null },
+      uTime: { value: 0 },
+      uImpact: { value: 0 },
+      uVignette: { value: 0.4 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float uTime;
+      uniform float uImpact;
+      uniform float uVignette;
+      varying vec2 vUv;
+
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+      void main() {
+        vec2 uv = vUv;
+        vec2 c = uv - 0.5;
+        float aberration = 0.0006 + 0.0012 * uImpact;
+        vec3 col;
+        col.r = texture2D(tDiffuse, uv + c * aberration).r;
+        col.g = texture2D(tDiffuse, uv).g;
+        col.b = texture2D(tDiffuse, uv - c * aberration).b;
+
+        // Deep space stays cold, highlights lean champagne-warm.
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        vec3 shadowTint = vec3(0.93, 1.0, 1.08);
+        vec3 lightTint = vec3(1.035, 1.0, 0.94);
+        col *= mix(shadowTint, lightTint, smoothstep(0.1, 0.8, luma));
+        col = mix(vec3(luma), col, 1.08);
+
+        float vig = 1.0 - smoothstep(0.28, 0.93, length(c) * 1.18);
+        col *= mix(1.0 - uVignette, 1.0, vig);
+        col += (hash(uv * vec2(1931.0, 1171.0) + fract(uTime) * 13.0) - 0.5) * 0.009;
+        gl_FragColor = vec4(max(col, 0.0), 1.0);
+      }
+    `,
+  };
+
+  const composer = new EffectComposer(renderer);
+  composer.setPixelRatio(pixelRatio);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.58, 0.6, 0.68);
+  composer.addPass(bloomPass);
+  const gradePass = new ShaderPass(GradeShader);
+  composer.addPass(gradePass);
+  composer.addPass(new OutputPass());
+
+  /* ------------------------------- camera path ---------------------------- */
+
+  const CAM_KEYS = [
+    { t: 0.0, pos: [0.0, 6.8, 10.8], target: [0.0, 2.0, 0], fov: 36.0 },
+    { t: 0.72, pos: [0.2, 4.8, 8.7], target: [0.0, 1.9, 0], fov: 38.0 },
+    { t: 1.32, pos: [0.0, 3.9, 9.6], target: [0.0, 1.5, 0], fov: 39.5 },
+    { t: 1.82, pos: [0.0, 1.9, 11.3], target: [0.0, 1.12, 0], fov: 41.5 },
+    { t: 2.55, pos: [0.0, 1.7, 11.9], target: [0.0, 1.95, 0], fov: 41.0 },
+    { t: 3.2, pos: [0.0, 2.0, 12.3], target: [0.0, 2.35, 0], fov: 40.5 },
+    { t: 4.45, pos: [0.0, 3.05, 13.4], target: [0.0, 2.8, 0], fov: 39.0 },
+    { t: 6.35, pos: [0.16, 3.75, 17.0], target: [0.0, 3.45, 0], fov: 37.5 },
+    { t: 7.85, pos: [0.0, 3.75, 18.2], target: [0.0, 3.48, 0], fov: 36.8 },
+    { t: 8.2, pos: [0.0, 4.1, 17.2], target: [0.0, 3.62, 0], fov: 36.0 },
+    { t: 8.48, pos: [0.0, 4.25, 10.8], target: [0.0, 4.05, 0], fov: 38.5 },
+    { t: 9.48, pos: [0.2, 4.2, 15.0], target: [0.0, 3.55, 0], fov: 37.8 },
+    { t: 11.05, pos: [0.72, 4.05, 15.5], target: [0.0, 3.5, 0], fov: 37.4 },
+    { t: 13.0, pos: [0.5, 4.1, 15.3], target: [0.0, 3.45, 0], fov: 37.3 },
+    { t: 14.05, pos: [-0.72, 4.15, 15.2], target: [-1.65, 3.45, 0], fov: 37.6 },
+    { t: 16.1, pos: [-0.55, 4.05, 14.9], target: [-1.65, 3.42, 0], fov: 37.4 },
+    { t: 18.2, pos: [-0.42, 4.1, 14.6], target: [-1.65, 3.4, 0], fov: 37.3 },
+  ];
+
+  function sampleCameraKeys(t) {
+    let index = 0;
+    for (let i = 0; i < CAM_KEYS.length - 1; i += 1) {
+      if (t >= CAM_KEYS[i].t) index = i;
+    }
+    const a = CAM_KEYS[index];
+    const b = CAM_KEYS[Math.min(index + 1, CAM_KEYS.length - 1)];
+    const u = clamp01((t - a.t) / Math.max(0.0001, b.t - a.t));
+    const e = easeInOutCubic(u);
+    return {
+      pos: [mix(a.pos[0], b.pos[0], e), mix(a.pos[1], b.pos[1], e), mix(a.pos[2], b.pos[2], e)],
+      target: [mix(a.target[0], b.target[0], e), mix(a.target[1], b.target[1], e), mix(a.target[2], b.target[2], e)],
+      fov: mix(a.fov, b.fov, e),
+    };
+  }
+
+  /* --------------------------------- state -------------------------------- */
+
+  const state = {
+    width: 1,
+    height: 1,
+    aspect: 16 / 9,
+    pixelRatio,
+    t: 0,
+  };
+
+  function resize(width, height, dpr = state.pixelRatio) {
+    state.width = width;
+    state.height = height;
+    state.aspect = width / Math.max(1, height);
+    state.pixelRatio = dpr;
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(width, height, false);
+    composer.setPixelRatio(dpr);
+    composer.setSize(width, height);
+    camera.aspect = state.aspect;
+    camera.updateProjectionMatrix();
+  }
+
+  function update(t, pulse = 0, impact = 0) {
+    state.t = t;
+    const p = Math.max(0, pulse);
+    const hit = Math.max(0, impact);
+
+    /* camera */
+    const cam = sampleCameraKeys(t);
+    let [px, py, pz] = cam.pos;
+    let [tx, ty, tz] = cam.target;
+    let fov = cam.fov;
+
+    if (state.aspect < 0.84) {
+      // Portrait: keep the tree centred and pull back far enough to fit its crown + floor aura.
+      const titleMix = smooth01(13.05, 14.1, t);
+      const xScale = mix(1, 0.12, titleMix);
+      px *= xScale;
+      tx *= xScale;
+      ty -= 0.22;
+      py -= 0.08;
+      const dist = Math.hypot(px - tx, py - ty, pz - tz);
+      const vFov = THREE.MathUtils.degToRad(fov);
+      const fitDist = 3.0 / (Math.tan(vFov / 2) * state.aspect);
+      const fit = Math.max(1, fitDist / Math.max(0.1, dist));
+      px = tx + (px - tx) * fit;
+      py = ty + (py - ty) * fit;
+      pz = tz + (pz - tz) * fit;
+    }
+
+    const shake = hit * 0.032 + Math.min(p, 1) * 0.005;
+    px += Math.sin(t * 53 + 1.1) * shake;
+    py += Math.cos(t * 47 + 0.3) * shake * 0.7;
+    tx += Math.sin(t * 41) * shake * 0.22;
+
+    camera.position.set(px, py, pz);
+    camera.lookAt(tx, ty, tz);
+    fov -= hit * 1.2;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+
+    const pointScale = state.height / (2 * Math.tan(THREE.MathUtils.degToRad(fov) / 2));
+
+    /* uniform refresh */
+    for (const material of timedMaterials) {
+      if (material.uniforms.uTime) material.uniforms.uTime.value = t;
+      if (material.uniforms.uPointScale) material.uniforms.uPointScale.value = pointScale;
+      if (material.uniforms.uPixelRatio) material.uniforms.uPixelRatio.value = state.pixelRatio;
+      if (material.uniforms.uPulse) material.uniforms.uPulse.value = p;
+    }
+    backdropMaterial.uniforms.uTime.value = t;
+
+    /* portal */
+    {
+      const opIn = smooth01(0.04, 0.5, t);
+      const opOut = 1 - smooth01(1.36, 2.08, t);
+      const opacity = opIn * opOut;
+      portal.visible = opacity > 0.002;
+      if (portal.visible) {
+        const grow = easeOutCubic(smooth01(0.04, 0.9, t));
+        portal.scale.setScalar(mix(0.62, 0.94, grow) + 0.014 * hit);
+        const sink = easeInOutCubic(smooth01(1.05, 2.02, t));
+        portal.position.y = mix(2.35, 1.12, sink);
+        portal.rotation.y = t * 0.085;
+        portalDisc.rotation.y = t * 0.34;
+        portalDiscField.material.uniforms.uOpacity.value = opacity;
+        portalCoreGlowMat.opacity = opacity * (0.58 + 0.08 * Math.sin(t * 5.0));
+        portalCoreStarMat.opacity = opacity * (0.38 + 0.08 * Math.sin(t * 6.2 + 0.6));
+        portalCoreStar.scale.setScalar(2.2 + 0.14 * Math.sin(t * 4.2));
+        portalRings.forEach((ring) => {
+          ring.spin.rotation.z = t * ring.speed + ring.phase;
+          ring.field.material.uniforms.uOpacity.value = opacity;
+          ring.torusMat.opacity = 0.3 * opacity;
+        });
+      }
+    }
+
+    /* floor galaxy */
+    {
+      const earlyIn = smooth01(1.0, 1.64, t);
+      const earlyOut = 1 - smooth01(3.05, 5.3, t);
+      const early = earlyIn * earlyOut;
+      const lateIn = smooth01(7.9, 8.34, t);
+      const floorOpacity = Math.max(early * 0.94, lateIn);
+      floorGroup.visible = floorOpacity > 0.002;
+      if (floorGroup.visible) {
+        const grow = easeOutCubic(smooth01(1.0, 1.95, t));
+        const baseScale = mix(0.68, 1.0, grow);
+        const scale = baseScale + 0.016 * Math.min(p, 1.2) + 0.034 * hit;
+        floorGroup.scale.setScalar(scale);
+        floorGroup.rotation.y = t * 0.058;
+        floorField.material.uniforms.uOpacity.value = floorOpacity;
+        floorGlowMat.opacity = floorOpacity * (0.12 + 0.045 * hit + 0.018 * Math.min(p, 1));
+        floorBlueGlowMat.opacity = floorOpacity * (0.085 + 0.032 * hit);
+        floorRingLines.forEach((item) => {
+          item.material.opacity = floorOpacity * (0.1 + 0.06 * Math.min(p, 1.2) + 0.095 * hit) * (0.8 + 0.2 * Math.sin(t * 1.1 + item.phase));
+          const pulseScale = 1 + 0.012 * Math.min(p, 1.2) + 0.026 * hit;
+          item.mesh.scale.setScalar(pulseScale);
+        });
+      }
+    }
+
+    /* gold cone */
+    {
+      const appear = smooth01(1.62, 1.9, t);
+      const grow = easeOutCubic(smooth01(1.62, 2.3, t));
+      const vanish = 1 - smooth01(2.36, 2.67, t);
+      const opacity = appear * vanish;
+      coneGroup.visible = opacity > 0.002;
+      if (coneGroup.visible) {
+        coneGroup.scale.set(mix(0.28, 1, grow), mix(0.04, 1, grow), mix(0.28, 1, grow));
+        coneGroup.rotation.y = t * 0.55;
+        coneField.material.uniforms.uOpacity.value = opacity;
+        coneGlowMat.opacity = opacity * (0.25 + 0.09 * Math.min(p, 1.2));
+        coneGlow.scale.setScalar(1.05 + grow * 0.45);
+      }
+    }
+
+    /* fountain arcs */
+    {
+      const arcOpacity = smooth01(2.4, 2.6, t) * (1 - smooth01(4.15, 5.35, t));
+      const draw = smooth01(2.44, 3.12, t) * 1.08;
+      arcRoot.visible = arcOpacity > 0.002;
+      if (arcRoot.visible) {
+        arcMaterial.uniforms.uOpacity.value = arcOpacity;
+        arcMaterial.uniforms.uDrawScale.value = draw;
+        arcMaterial.uniforms.uPulse.value = p;
+        arcLines.forEach((arc, index) => {
+          const localDraw = clamp01(draw - index * 0.006);
+          arc.geometry.setDrawRange(0, Math.max(0, Math.floor(localDraw * (ARC_STEPS - 1)) + (localDraw > 0.01 ? 1 : 0)));
+          arc.material.opacity = arcOpacity * 0.42;
+        });
+        const core = smooth01(2.45, 2.95, t) * (1 - smooth01(3.7, 4.8, t));
+        fountainCoreMat.opacity = core * (0.24 + 0.16 * hit + 0.05 * Math.min(p, 1.2));
+        fountainCore.scale.setScalar(1.45 + 0.5 * Math.sin(t * 3.1) + hit * 1.6);
+      }
+    }
+
+    /* tree */
+    {
+      const treeVisible = t > 3.95;
+      treeGroup.visible = treeVisible;
+      const settledHaze = smooth01(6.65, 7.6, t);
+      treeHazeMat.opacity = settledHaze * (0.07 + 0.025 * Math.min(p, 1.2) + 0.045 * hit);
+      treeHaze.visible = treeHazeMat.opacity > 0.002;
+      if (treeHaze.visible) {
+        const hazeScale = 1 + 0.025 * Math.min(p, 1.2) + 0.05 * hit;
+        treeHaze.scale.set(5.5 * hazeScale, 6.7 * hazeScale, 1);
+      }
+      if (treeVisible) {
+        const settled = smooth01(7.15, 7.65, t);
+        treeGroup.scale.setScalar(1 + 0.008 * Math.min(p, 1.2) * settled + 0.016 * hit * settled);
+        treeGroup.rotation.y = Math.sin(t * 0.33) * 0.035;
+        treeMaterial.uniforms.uOpacity.value = 1;
+        treeMaterial.uniforms.uPulse.value = Math.min(p, 1.4) * (0.65 + 0.35 * settled) + hit * 0.22;
+        treeThreadLines.forEach((thread, index) => {
+          const drawP = easeInOutCubic(clamp01((t - (4.14 + index * 0.045)) / 2.55));
+          thread.geometry.setDrawRange(0, Math.max(0, Math.floor(drawP * (thread.count - 1)) + (drawP > 0.01 ? 1 : 0)));
+          thread.material.opacity = drawP * (0.13 + 0.045 * Math.min(p, 1.2) + 0.07 * hit);
+        });
+      }
+    }
+
+    /* top atom */
+    {
+      const topEnv = Math.max(
+        0.45 * smooth01(5.4, 6.6, t),
+        0.55 * smooth01(7.9, 8.25, t),
+      );
+      topAtom.visible = topEnv > 0.002;
+      if (topAtom.visible) {
+        const atomScale = 1 + 0.03 * Math.min(p, 1.2) + 0.07 * hit;
+        topAtom.scale.setScalar(atomScale);
+        topAtom.rotation.y = t * 0.22;
+        atomRings.forEach((ring) => {
+          ring.spin.rotation.z = t * ring.speed + ring.phase;
+          ring.mat.opacity = topEnv * 0.62;
+        });
+        topGlowMat.opacity = topEnv * (0.68 + 0.08 * Math.min(p, 1.2));
+        topStarMat.opacity = topEnv * (0.55 + 0.11 * Math.min(p, 1.2));
+        topGlow.scale.setScalar(1.45 + 0.09 * Math.sin(t * 3.2));
+        topStar.scale.setScalar(2.15 + 0.2 * Math.min(p, 1.2) + hit * 0.55);
+      }
+    }
+
+    /* shock rings */
+    shockRings.forEach((ring) => {
+      const age = t - ring.cue;
+      if (age >= 0 && age < 1.05) {
+        ring.mesh.visible = true;
+        const progress = clamp01(age / 1.05);
+        const radius = mix(1.25, 4.85, easeOutCubic(progress));
+        const planeSize = radius / 0.414;
+        ring.mesh.scale.set(planeSize, planeSize, 1);
+        ring.material.opacity = Math.pow(1 - progress, 1.5) * (0.45 + 0.1 * Math.sin(ring.index * 1.7));
+      } else {
+        ring.mesh.visible = false;
+      }
+    });
+
+    /* bursts simply read uTime */
+    burstSystems.forEach((burst) => {
+      burst.points.visible = t >= burst.start && t < burst.start + 3.1;
+    });
+
+    /* flashes + haze */
+    flashMat.opacity = Math.min(0.16, hit * 0.125) + Math.max(0, p - 0.9) * 0.02;
+    flash.scale.setScalar(15 + hit * 5.5);
+    flash.position.x = tx;
+
+    /* post */
+    bloomPass.strength = 0.58 + 0.17 * hit + 0.03 * Math.min(p, 1.2) + 0.02 * smooth01(8.0, 8.5, t);
+    bloomPass.radius = 0.6;
+    gradePass.uniforms.uTime.value = t;
+    gradePass.uniforms.uImpact.value = hit;
+  }
+
+  function render() {
+    composer.render(0.016);
+  }
+
+  return {
+    renderer,
+    scene,
+    camera,
+    composer,
+    bloomPass,
+    resize,
+    update,
+    render,
+    getPulse: (t) => ({ kick: kickEnvelope(t), impact: impactEnvelope(t) }),
+    debug: { treePoints },
+  };
+}
