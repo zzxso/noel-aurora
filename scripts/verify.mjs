@@ -58,6 +58,42 @@ async function waitReady(page) {
   assert.ok(metrics.pixelRatio >= 1.5, `Unexpected pixel ratio ${metrics.pixelRatio}`);
   report.checks.desktopInitial = metrics;
 
+  // zzx identity: the artwork + wordmark are the site logo everywhere, and
+  // the galaxy chapter already has a first-screen direct entry.
+  const identity = await page.evaluate(() => {
+    const brand = document.querySelector('.brand');
+    const logo = brand?.querySelector('.brand__logo');
+    const galaxyCta = document.querySelector('.hero__galaxy-cta');
+    const ctaBox = galaxyCta?.getBoundingClientRect();
+    const favicon = document.querySelector('link[rel="icon"]')?.href || '';
+    const loaderLogo = document.querySelector('.loader__logo');
+    return {
+      brandText: brand?.innerText.replace(/\s+/g, ' '),
+      brandAria: brand?.getAttribute('aria-label'),
+      logoLoaded: Boolean(logo && logo.complete && logo.naturalWidth > 0),
+      logoWidth: logo?.naturalWidth,
+      logoSources: ['brand__logo', 'galaxy__brand-logo', 'loader__logo'].map(
+        (name) => document.querySelector(`.${name}`)?.getAttribute('src')?.slice(0, 22) || '',
+      ),
+      loaderLogoLoaded: Boolean(loaderLogo?.complete && loaderLogo.naturalWidth > 0),
+      favicon: favicon.slice(0, 22),
+      galaxyCtaText: galaxyCta?.innerText.replace(/\s+/g, ' '),
+      galaxyCtaInFirstScreen: Boolean(ctaBox && ctaBox.top >= 0 && ctaBox.bottom <= innerHeight && ctaBox.width > 0),
+      scrollY: window.scrollY,
+    };
+  });
+  assert.ok(identity.brandText.includes('zzx'), 'The new zzx wordmark is missing from the header');
+  assert.ok(identity.brandAria.includes('zzx'));
+  assert.equal(identity.logoLoaded, true, 'The zzx artwork logo did not load');
+  assert.ok(identity.logoWidth >= 500, 'The zzx logo was not embedded at useful resolution');
+  assert.deepEqual(identity.logoSources.map((src) => src.startsWith('data:image/jpeg')), [true, true, true]);
+  assert.equal(identity.loaderLogoLoaded, true, 'The loader logo did not load');
+  assert.ok(identity.favicon.startsWith('data:image/png;base64'), 'The zzx favicon was not inlined');
+  assert.ok(identity.galaxyCtaText.includes('星河篇'), 'The hero does not expose a direct galaxy entry');
+  assert.equal(identity.galaxyCtaInFirstScreen, true, 'The galaxy entry is not visible on the first screen');
+  assert.equal(identity.scrollY, 0, 'The direct galaxy entry requires prior scrolling');
+  report.checks.identity = identity;
+
   // Wheel scroll changes the story and the camera eases toward the new chapter.
   const beforeWheel = await page.evaluate(() => ({ y: window.scrollY, p: window.__NOEL__.state.progress }));
   await page.mouse.move(1100, 700);
@@ -146,18 +182,42 @@ async function waitReady(page) {
     enabled: window.__NOEL__.state.sound.enabled,
     ctx: window.__NOEL__.state.sound.ctx?.state,
     label: document.querySelector('#sound-state').textContent,
+    bgm: (() => {
+      const bgm = window.__NOEL__.state.sound.bgm;
+      return bgm
+        ? {
+            loop: bgm.loop,
+            paused: bgm.paused,
+            time: bgm.currentTime,
+            duration: bgm.duration,
+            volume: bgm.volume,
+            readyState: bgm.readyState,
+            error: bgm.error?.message || null,
+          }
+        : null;
+    })(),
   }));
   assert.equal(soundOn.pressed, 'true');
   assert.equal(soundOn.enabled, true);
   assert.equal(soundOn.ctx, 'running');
+  assert.ok(soundOn.bgm, 'The supplied 星夜篇 background track was not created');
+  assert.equal(soundOn.bgm.loop, true, 'The background track is not looping');
+  assert.equal(soundOn.bgm.paused, false, 'The background track did not start');
+  assert.ok(soundOn.bgm.time > 0.25, `The background track is not advancing: ${soundOn.bgm.time}`);
+  assert.ok(soundOn.bgm.duration > 70 && soundOn.bgm.duration < 80, `Unexpected background track duration: ${soundOn.bgm.duration}`);
+  assert.ok(soundOn.bgm.readyState >= 2, 'The background track has not decoded');
+  assert.equal(soundOn.bgm.error, null);
+  assert.ok(soundOn.bgm.volume > 0.05, 'The background track fade-in did not happen');
   await page.screenshot({ path: resolve(outDir, 'qa-sound-on.png') });
   await page.keyboard.press('m');
   await page.waitForTimeout(350);
   const soundOff = await page.evaluate(() => ({
     pressed: document.querySelector('#sound-toggle').getAttribute('aria-pressed'),
     enabled: window.__NOEL__.state.sound.enabled,
+    bgmPaused: window.__NOEL__.state.sound.bgm?.paused,
   }));
   assert.equal(soundOff.enabled, false);
+  assert.equal(soundOff.bgmPaused, true, 'The background track kept playing after mute');
   report.checks.sound = { soundOn, soundOff };
 
   // Compose validation + persistence.
@@ -397,7 +457,7 @@ async function waitReady(page) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   attachLogs(page, 'file');
-  const fileUrl = `file:///${resolve('noel.html').replaceAll('\\', '/')}`;
+  const fileUrl = `file:///${resolve('noel.html').replaceAll('\\', '/')}?debug=1`;
   await page.goto(fileUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
   await waitReady(page);
   await page.waitForTimeout(3600);
@@ -408,14 +468,19 @@ async function waitReady(page) {
     canvas: [document.querySelector('#scene').width, document.querySelector('#scene').height],
     resources: performance.getEntriesByType('resource').map((item) => item.name.slice(0, 36)),
   }));
-  assert.equal(fileInfo.title, 'NOËL · 星夜颂歌 — 一场会发光的圣诞电影');
+  assert.equal(fileInfo.title, 'zzx · NOËL · 星夜颂歌 — 一场会发光的圣诞电影');
   assert.equal(fileInfo.fallbackHidden, true);
   assert.equal(fileInfo.loaderHidden, true);
   await page.click('#sound-toggle');
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(700);
   assert.equal(await page.locator('#sound-toggle').getAttribute('aria-pressed'), 'true');
+  const fileBgm = await page.evaluate(() => {
+    const bgm = window.__NOEL__.state.sound.bgm;
+    return bgm ? { paused: bgm.paused, loop: bgm.loop, time: bgm.currentTime, duration: bgm.duration } : null;
+  });
+  assert.ok(fileBgm && !fileBgm.paused && fileBgm.loop && fileBgm.time > 0.2 && fileBgm.duration > 70, 'The standalone file did not play the supplied background music');
   await page.screenshot({ path: resolve(outDir, 'qa-standalone-file.png') });
-  report.checks.standalone = fileInfo;
+  report.checks.standalone = { ...fileInfo, bgm: fileBgm };
   await context.close();
 }
 

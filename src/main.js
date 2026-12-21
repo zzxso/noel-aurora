@@ -15,6 +15,7 @@ import { Soundtrack } from './audio.js';
 import { GalaxyExperience } from './galaxy/index.js';
 import { QUALITY, createWorld } from './world/index.js';
 import { clamp, easeInOutCubic, formatOrdinal } from './utils.js';
+import zzxFaviconUrl from './assets/zzx-favicon.png?inline';
 
 /* -------------------------------------------------------------------------- */
 /*  DOM references                                                             */
@@ -22,6 +23,9 @@ import { clamp, easeInOutCubic, formatOrdinal } from './utils.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+$$('link[rel="icon"], link[rel="apple-touch-icon"]').forEach((link) => {
+  link.href = zzxFaviconUrl;
+});
 
 const canvas = $('#scene');
 const loader = $('#loader');
@@ -333,7 +337,7 @@ async function toggleSound() {
   if (!APP.sound) return;
   const enabled = await APP.sound.toggle();
   if (enabled) {
-    showToast('雪夜电台已开启 · 建议调低一点音量，慢慢听');
+    showToast('雪夜电台已开启 · 星夜篇背景音乐正在播放');
   }
 }
 

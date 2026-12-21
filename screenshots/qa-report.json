@@ -1,12 +1,28 @@
 {
   "checks": {
     "desktopInitial": {
-      "fps": 101.1002081474874,
+      "fps": 96.95152423788106,
       "progress": 0,
       "activeChapter": 0,
       "pixelRatio": 1.75,
       "energy": 0,
       "renderer": "WebKit WebGL"
+    },
+    "identity": {
+      "brandText": "zzx NOËL · 星夜颂歌",
+      "brandAria": "zzx · NOËL 星夜颂歌，回到开场",
+      "logoLoaded": true,
+      "logoWidth": 939,
+      "logoSources": [
+        "data:image/jpeg;base64",
+        "data:image/jpeg;base64",
+        "data:image/jpeg;base64"
+      ],
+      "loaderLogoLoaded": true,
+      "favicon": "data:image/png;base64,",
+      "galaxyCtaText": "直达星河篇",
+      "galaxyCtaInFirstScreen": true,
+      "scrollY": 0
     },
     "wheelScroll": {
       "beforeWheel": {
@@ -16,7 +32,7 @@
       "afterWheel": {
         "y": 920,
         "raw": 0.25555555555555554,
-        "smoothed": 0.2506688917388379,
+        "smoothed": 0.25026739838311657,
         "active": 1
       }
     },
@@ -28,15 +44,15 @@
       },
       "orbitAfter": {
         "targetYaw": -0.608,
-        "yaw": -0.5808874483447577,
+        "yaw": -0.6017474253251656,
         "scrollY": 1800
       },
       "orbitReset": 0
     },
     "orbClick": {
       "orbPoint": {
-        "x": 517.3244614271604,
-        "y": 721.9793022639562,
+        "x": 517.3391234224671,
+        "y": 721.977248957817,
         "index": 1,
         "text": "愿你在飘雪的日子里，也有人为你留一盏灯。"
       },
@@ -52,11 +68,21 @@
         "pressed": "true",
         "enabled": true,
         "ctx": "running",
-        "label": "ON AIR · 正在播放"
+        "label": "ON AIR · 正在播放",
+        "bgm": {
+          "loop": true,
+          "paused": false,
+          "time": 0.752801,
+          "duration": 74.559297,
+          "volume": 0.52,
+          "readyState": 4,
+          "error": null
+        }
       },
       "soundOff": {
         "pressed": "false",
-        "enabled": false
+        "enabled": false,
+        "bgmPaused": true
       }
     },
     "compose": {
@@ -66,7 +92,7 @@
       "countAfter": 8,
       "stored": [
         {
-          "id": "wish-1797764192809",
+          "id": "wish-1797854375012",
           "text": "愿所有奔赴，都有星光回应。",
           "from": "—— 冬夜旅人 · 冬夜留愿",
           "user": true
@@ -108,7 +134,7 @@
       "count": "8",
       "stored": [
         {
-          "id": "wish-1797764192809",
+          "id": "wish-1797854375012",
           "text": "愿所有奔赴，都有星光回应。",
           "from": "—— 冬夜旅人 · 冬夜留愿",
           "user": true
@@ -125,7 +151,7 @@
       "renderer": "WebKit WebGL"
     },
     "mobileInitial": {
-      "fps": 119.95201919232312,
+      "fps": 119.9400299850075,
       "progress": 0,
       "activeChapter": 0,
       "pixelRatio": 1.5,
@@ -140,13 +166,13 @@
     },
     "mobileWish": {
       "mobileOrb": {
-        "x": 197.1442368966755,
-        "y": 500.73248577067454,
+        "x": 197.05544908665897,
+        "y": 500.64537571919226,
         "text": "祝你此后的每一次出发，都能带着光亮回来。"
       },
       "dialogBox": {
-        "top": 159.21060180664062,
-        "bottom": 718.8152160644531,
+        "top": 159.199951171875,
+        "bottom": 718.8121948242188,
         "vh": 844,
         "fits": true
       },
@@ -162,19 +188,25 @@
       "alive": 0
     },
     "standalone": {
-      "title": "NOËL · 星夜颂歌 — 一场会发光的圣诞电影",
+      "title": "zzx · NOËL · 星夜颂歌 — 一场会发光的圣诞电影",
       "fallbackHidden": true,
       "loaderHidden": true,
       "canvas": [
         2520,
         1575
       ],
-      "resources": []
+      "resources": [],
+      "bgm": {
+        "paused": false,
+        "loop": true,
+        "time": 0.684693,
+        "duration": 74.559297
+      }
     },
     "fallback": {
       "fallbackHidden": false,
       "bodyClass": "no-webgl",
-      "fallbackText": "NOËL · MMXXVI\n\n星夜需要一点 WebGL 的光\n\n请使用开启了硬件加速的现代浏览器（Chrome / Edge / Safari / Firefo"
+      "fallbackText": "ZZX · NOËL · MMXXVI\n\n星夜需要一点 WebGL 的光\n\n请使用开启了硬件加速的现代浏览器（Chrome / Edge / Safari / "
     }
   },
   "issues": []

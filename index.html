@@ -6,17 +6,15 @@
     <meta name="theme-color" content="#030912" />
     <meta
       name="description"
-      content="NOËL · 星夜颂歌——一场会发光的圣诞电影。跟随镜头穿过极光松林，点亮星树、拆开星愿，并把自己的心愿挂上枝头。"
+      content="zzx · NOËL · 星夜颂歌——一场会发光的圣诞电影。跟随镜头穿过极光松林，点亮星树、拆开星愿，或直接进入双星织树的星河篇。"
     />
-    <meta property="og:title" content="NOËL · 星夜颂歌" />
+    <meta property="og:site_name" content="zzx" />
+    <meta property="og:title" content="zzx · NOËL · 星夜颂歌" />
     <meta property="og:description" content="今夜的雪，为你而落。赴一场会发光的圣诞。" />
     <meta property="og:type" content="website" />
-    <title>NOËL · 星夜颂歌 — 一场会发光的圣诞电影</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='16'%20fill='%23081522'/%3E%3Cpath%20d='M32%208l5.5%2016.5L54%2030l-16.5%205.5L32%2052l-5.5-16.5L10%2030l16.5-5.5z'%20fill='%23f2d190'/%3E%3C/svg%3E"
-      type="image/svg+xml"
-    />
+    <title>zzx · NOËL · 星夜颂歌 — 一场会发光的圣诞电影</title>
+    <link rel="icon" type="image/png" href="data:," />
+    <link rel="apple-touch-icon" href="data:," />
   </head>
   <body>
     <a class="skip-link" href="#story">跳到星夜故事</a>
@@ -32,11 +30,11 @@
     <div class="top-progress" aria-hidden="true"><span id="top-progress-fill"></span></div>
 
     <header class="site-header">
-      <button class="brand" type="button" data-goto="0" aria-label="NOËL 星夜颂歌，回到开场">
-        <span class="brand__star" aria-hidden="true">✦</span>
-        <span class="brand__name">NOËL</span>
+      <button class="brand brand--zzx" type="button" data-goto="0" aria-label="zzx · NOËL 星夜颂歌，回到开场">
+        <img class="brand__logo" src="/src/assets/zzx-logo.jpg" alt="" width="44" height="44" />
+        <span class="brand__name brand__name--zzx">zzx</span>
         <span class="brand__sep" aria-hidden="true"></span>
-        <span class="brand__cn">星夜颂歌</span>
+        <span class="brand__cn">NOËL · 星夜颂歌</span>
       </button>
 
       <div class="header-center" aria-hidden="true">
@@ -107,6 +105,13 @@
                 <span>开启星夜旅程</span>
                 <svg viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M4 10h11M11 5l5 5-5 5" />
+                </svg>
+              </button>
+              <button class="btn btn--quiet btn--galaxy hero__galaxy-cta" type="button" data-action="open-galaxy">
+                <span class="hero__galaxy-long">直达星河篇</span>
+                <span class="hero__galaxy-short">星河篇</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M3 10h14M12 5l5 5-5 5" />
                 </svg>
               </button>
               <button class="btn btn--quiet sound-cta" type="button" data-action="sound">
@@ -214,7 +219,7 @@
             </div>
           </div>
           <footer class="chapter__footer">
-            <span>NOËL · 星夜颂歌</span><span>MMXXVI</span><span>CRAFTED WITH LIGHT &amp; CODE</span>
+            <span>zzx · NOËL · 星夜颂歌</span><span>MMXXVI</span><span>CRAFTED WITH LIGHT &amp; CODE</span>
           </footer>
         </article>
       </section>
@@ -272,7 +277,7 @@
       <canvas
         id="galaxy-canvas"
         class="galaxy__canvas"
-        aria-label="星河篇三维粒子演出：星环、星尘漩涡、金色喷泉、粒子汇聚成圣诞树与流光星环"
+        aria-label="星河篇三维粒子演出：两个带拖尾的金色与冰蓝光点螺旋上升，用轨迹缓慢织出圣诞树，完整成形后绽放一次星尘爆破"
       ></canvas>
       <div class="galaxy__vignette" aria-hidden="true"></div>
 
@@ -284,7 +289,10 @@
           <span class="g-back-long">返回星夜</span>
           <span class="g-back-short">返回</span>
         </button>
-        <p class="galaxy__brand"><span>NOËL</span><i>·</i><span>星河篇</span></p>
+        <p class="galaxy__brand" aria-label="zzx · 星河篇">
+          <img class="galaxy__brand-logo" src="/src/assets/zzx-logo.jpg" alt="" width="30" height="30" />
+          <span class="galaxy__brand-name">zzx</span><i>·</i><span class="galaxy__brand-part">星河篇</span>
+        </p>
         <div class="galaxy__controls" role="group" aria-label="星河篇控制">
           <button id="galaxy-sound" class="g-btn g-btn--icon" type="button" aria-pressed="true" aria-label="关闭星河篇声音">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -397,7 +405,7 @@
 
     <div class="fallback" id="fallback" hidden>
       <div class="fallback__inner">
-        <p class="eyebrow"><span>NOËL · MMXXVI</span></p>
+        <p class="eyebrow"><span>zzx · NOËL · MMXXVI</span></p>
         <h1>星夜需要一点 WebGL 的光</h1>
         <p>请使用开启了硬件加速的现代浏览器（Chrome / Edge / Safari / Firefox）打开此页面。</p>
       </div>
@@ -406,8 +414,11 @@
     <div class="loader" id="loader" role="status" aria-live="polite">
       <div class="loader__stars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="loader__inner">
-        <p class="loader__kicker">A WINTER SOLSTICE FILM · MMXXVI</p>
-        <div class="loader__title"><span>Noël</span><i aria-hidden="true">✦</i></div>
+        <p class="loader__kicker">zzx · NOËL · 星夜颂歌 · MMXXVI</p>
+        <div class="loader__title">
+          <img class="loader__logo" src="/src/assets/zzx-logo.jpg" alt="" width="112" height="112" />
+          <span class="loader__wordmark">zzx</span>
+        </div>
         <p class="loader__sub">正在为你点亮星夜</p>
         <div class="loader__bar" aria-hidden="true"><span id="loader-fill"></span></div>
         <div class="loader__meta"><span id="loader-label">POURING STARLIGHT</span><span id="loader-percent">00</span></div>

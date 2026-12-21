@@ -1,11 +1,30 @@
 {
   "checks": {
+    "directEntry": {
+      "directEntry": {
+        "exists": true,
+        "text": "直达星河篇",
+        "visible": true,
+        "scrollY": 0,
+        "activeChapter": 0,
+        "inStoryLocked": false
+      },
+      "directOpened": {
+        "open": true,
+        "storyStillAt": 0,
+        "brandLogo": {
+          "loaded": true,
+          "width": 939
+        },
+        "brandText": "zzx · 星河篇"
+      }
+    },
     "opened": {
       "before": {
         "active": 0,
         "scrollY": 0,
         "mainSound": false,
-        "mainFps": 0
+        "mainFps": 96.9321474966079
       },
       "opened": {
         "open": true,
@@ -22,7 +41,7 @@
           "isPaused": false,
           "debugTime": null,
           "titleVisible": false,
-          "phase": 2,
+          "phase": 1,
           "audio": {
             "started": true,
             "paused": false,
@@ -30,8 +49,8 @@
             "usingAudioClock": true,
             "ctxState": "running",
             "scheduledNodes": 803,
-            "time": 1.74,
-            "level": 0.1373
+            "time": 1.06,
+            "level": 0.0184
           },
           "viewport": [
             1440,
@@ -45,18 +64,19 @@
         ],
         "title": "鎏金星河\n圣夜织梦",
         "titleAriaHidden": "true",
-        "focus": "galaxy-back"
+        "focus": "galaxy-back",
+        "brandLogoLoaded": true
       }
     },
     "playback": {
-      "mediaDelta": 0.7119999999999997,
-      "wallDelta": 0.712,
-      "fps": 106.4676616915818
+      "mediaDelta": 0.7081000000014903,
+      "wallDelta": 0.708,
+      "fps": 114.4278606964325
     },
     "pauseResume": {
       "pausedA": {
         "paused": true,
-        "time": 7.877299999998882,
+        "time": 7.094400000002237,
         "state": {
           "isOpen": true,
           "isEnded": false,
@@ -71,8 +91,8 @@
             "usingAudioClock": true,
             "ctxState": "suspended",
             "scheduledNodes": 803,
-            "time": 7.88,
-            "level": 0.0742
+            "time": 7.09,
+            "level": 0.009
           },
           "viewport": [
             1440,
@@ -81,34 +101,34 @@
           "hidden": false
         }
       },
-      "pausedB": 7.877299999998882,
+      "pausedB": 7.094400000002237,
       "resumed": {
         "paused": false,
-        "time": 8.44269999999739,
+        "time": 7.649000000003726,
         "label": "暂停"
       }
     },
     "mute": {
       "muted": {
         "muted": true,
-        "level": 0.0005265109071016298,
+        "level": 0.00019390716653219922,
         "pressed": "false",
         "offClass": true
       },
       "unmuted": {
         "muted": false,
-        "level": 0.08006408031338039,
+        "level": 0.08988034966847015,
         "pressed": "true"
       }
     },
     "replay": {
       "replaying": {
-        "time": 0.12259999999962723,
+        "time": 0.1130000000000031,
         "ended": false,
         "nodes": 803,
         "usingAudioClock": true
       },
-      "replayingLater": 1.0917999999988819
+      "replayingLater": 1.0688999999985143
     },
     "ended": {
       "ended": true,
@@ -135,25 +155,105 @@
       "audioStarted": false,
       "scrollY": 0,
       "activeChapter": 0,
-      "mainFps": 62.893081761029315,
+      "mainFps": 98.47806624880795,
       "cursorVisibility": ""
     },
     "radioHandoff": {
       "radioOn": {
         "enabled": true,
-        "pressed": "true"
+        "pressed": "true",
+        "bgmPaused": false,
+        "bgmTime": 0.686239
       },
       "radioDuring": {
         "enabled": true,
         "scenePaused": true,
-        "ctxState": "suspended"
+        "ctxState": "suspended",
+        "bgmPaused": true,
+        "bgmTime": 0.954023,
+        "galaxyAudioRunning": "running"
       },
       "radioAfter": {
         "enabled": true,
         "scenePaused": false,
         "ctxState": "running",
-        "pressed": "true"
+        "pressed": "true",
+        "bgmPaused": false,
+        "bgmTime": 1.854515
       }
+    },
+    "choreography": {
+      "snap": {
+        "7": {
+          "weaverRoot": true,
+          "treeGroup": true,
+          "topAtom": false,
+          "burstVisible": false,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2
+        },
+        "8": {
+          "weaverRoot": false,
+          "treeGroup": true,
+          "topAtom": true,
+          "burstVisible": false,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2
+        },
+        "3.2": {
+          "weaverRoot": true,
+          "treeGroup": true,
+          "topAtom": false,
+          "burstVisible": false,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2
+        },
+        "5.2": {
+          "weaverRoot": true,
+          "treeGroup": true,
+          "topAtom": false,
+          "burstVisible": false,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2
+        },
+        "7.7": {
+          "weaverRoot": true,
+          "treeGroup": true,
+          "topAtom": true,
+          "burstVisible": false,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2
+        },
+        "8.3": {
+          "weaverRoot": false,
+          "treeGroup": true,
+          "topAtom": true,
+          "burstVisible": true,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2
+        },
+        "9.5": {
+          "weaverRoot": false,
+          "treeGroup": true,
+          "topAtom": true,
+          "burstVisible": true,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2
+        }
+      },
+      "depositRange": {
+        "min": 2.611091749329459,
+        "max": 7.653060714245846,
+        "count": 14349
+      },
+      "blastTime": 8.227118644067795
     },
     "mobileOpened": {
       "state": {
@@ -170,8 +270,8 @@
           "usingAudioClock": true,
           "ctxState": "running",
           "scheduledNodes": 803,
-          "time": 0.94,
-          "level": 0.1239
+          "time": 0.92,
+          "level": 0.0916
         },
         "viewport": [
           390,

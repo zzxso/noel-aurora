@@ -12,6 +12,10 @@ import {
   BURST_CUES,
   GALAXY_DURATION,
   RING_CUES,
+  TREE_READY,
+  WEAVE_END,
+  WEAVE_START,
+  WEAVE_TURNS,
   beatTime,
   clamp01,
   easeInOutCubic,
@@ -97,9 +101,7 @@ const TREE_VERTEX = /* glsl */ `
   attribute vec3 aColor;
   attribute float aSize;
   attribute float aPhase;
-  attribute float aDelay;
-  attribute float aDur;
-  attribute float aSpin;
+  attribute float aDeposit;
   attribute float aSpeed;
   attribute float aGlint;
 
@@ -108,29 +110,33 @@ const TREE_VERTEX = /* glsl */ `
   varying float vGlint;
 
   void main() {
-    float local = clamp((uTime - (4.0 + aDelay)) / aDur, 0.0, 1.0);
-    float e = local * local * (3.0 - 2.0 * local);
-    float remain = 1.0 - e;
-    float remain2 = remain * remain;
+    // Each spark only exists after a weaver head has swept past its place.
+    // It settles out of the tail with a tiny swirl, then stays as part of the tree.
+    float age = uTime - aDeposit;
+    float local = clamp(age / 0.28, 0.0, 1.0);
+    float born = local * local * (3.0 - 2.0 * local);
+    float arriving = (1.0 - local) * (1.0 - local);
 
-    float r = length(position.xz);
+    float r = length(position.xz) * (1.0 + arriving * 0.05);
     float a = atan(position.x, position.z);
-    a += remain2 * aSpin;
-    r *= 1.0 + remain2 * 1.68;
+    a += arriving * (0.2 + 0.12 * sin(aPhase));
 
-    vec3 p = vec3(sin(a) * r, position.y + remain2 * (1.35 + 0.55 * sin(aSpin * 3.1 + aPhase)), cos(a) * r);
-    p.y += e * sin(uTime * 0.85 + aPhase) * 0.018;
+    vec3 p = vec3(sin(a) * r, position.y + arriving * sin(aPhase * 1.7) * 0.05, cos(a) * r);
+    p.y += sin(uTime * 0.85 + aPhase) * 0.014;
 
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
 
     float tw = 0.62 + 0.28 * sin(uTime * aSpeed + aPhase) + 0.18 * sin(uTime * aSpeed * 2.31 + aPhase * 1.9);
-    float born = smoothstep(0.0, 0.14, local);
     float size = aSize * (0.76 + 0.27 * tw + 0.22 * uPulse + 0.06 * aGlint);
     gl_PointSize = max(1.0, size * uPointScale * uPixelRatio / max(0.8, -mv.z));
 
     vColor = aColor * (0.97 + 0.3 * uPulse);
-    vAlpha = uOpacity * born * clamp(0.34 + 0.5 * tw + 0.17 * uPulse, 0.12, 1.45);
+    // A spark is born quiet. While it is still part of the tail it stays dimmer
+    // than the comet ribbon; once the tail has moved on it matures into the
+    // jewel-bright tree body.
+    float mature = smoothstep(0.06, 1.15, age);
+    vAlpha = uOpacity * born * mix(0.3, 1.0, mature) * clamp(0.34 + 0.5 * tw + 0.17 * uPulse, 0.12, 1.45);
     vGlint = aGlint;
   }
 `;
@@ -843,6 +849,229 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
   fountainCore.scale.setScalar(2.2);
   arcRoot.add(fountainCore);
 
+  // The old 28-arc fountain is retired. Its geometry is never shown; the only
+  // moving agents of the build are the two long-tailed weavers below.
+  arcRoot.visible = false;
+
+  /* ----------------------------- twin weavers ----------------------------- */
+
+  const weaverRoot = new THREE.Group();
+  scene.add(weaverRoot);
+
+  const WEAVE_DURATION = WEAVE_END - WEAVE_START;
+  const WEAVE_ANGLE0 = 0.35;
+  const WEAVE_TRAIL_LIFE = mobile ? 0.82 : 0.98;
+  const WEAVE_TRAIL_SAMPLES = mobile ? 92 : 132;
+  const WEAVE_SPARKS = mobile ? 90 : 155;
+  const WEAVER_ANGULAR_SPEED = (TAU * WEAVE_TURNS) / WEAVE_DURATION;
+  const WEAVER_BASE_Y = 0.7;
+  const WEAVER_TOP_Y = 6.74;
+  const weavePoint = (t, which, out) => {
+    const p = clamp01((t - WEAVE_START) / WEAVE_DURATION);
+    const yBase = mix(WEAVER_BASE_Y, WEAVER_TOP_Y, Math.pow(p, 1.04));
+    const baseR = Math.max(0.04, coneRadius(yBase) * 1.085);
+    // Ignition: the points shoot out of the golden cone, swing wide around
+    // the nursery ring, then wind inwards along the future tree silhouette.
+    const launch = smooth01(0.0, 0.115, p);
+    const grow = Math.pow(launch, 0.72);
+    const theta = WEAVE_ANGLE0 + TAU * WEAVE_TURNS * p + which * Math.PI;
+    const flutter = 1 + 0.055 * Math.sin(theta * 3.0 + which * 1.6) + 0.025 * Math.sin(theta * 6.0 - 0.5);
+    const r = Math.max(0.032, baseR * grow * flutter * (which ? 0.955 : 1));
+    out[0] = Math.sin(theta) * r;
+    out[1] =
+      yBase +
+      0.08 * Math.sin(theta * 2.0 + p * 10.0 + which * 1.3) * launch +
+      (1 - launch) * 0.05 * which;
+    out[2] = Math.cos(theta) * r;
+    return out;
+  };
+
+  /** Time at which a fixed point on the tree gets swept by one of the heads. */
+  const weaveDepositTime = (x, y, z) => {
+    const q = clamp01((y - WEAVER_BASE_Y) / (WEAVER_TOP_Y - WEAVER_BASE_Y));
+    const p = Math.pow(q, 1 / 1.04);
+    const tHead = WEAVE_START + p * WEAVE_DURATION;
+    const theta = WEAVE_ANGLE0 + TAU * WEAVE_TURNS * p;
+    const phi = Math.atan2(x, z);
+    let delta = phi - theta;
+    delta = ((delta + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    // Two heads sit half a turn apart, so the nearest one is never more than π away.
+    const delay = Math.min(Math.PI, Math.abs(delta)) / WEAVER_ANGULAR_SPEED;
+    return tHead + delay + rng.range(-0.022, 0.022);
+  };
+
+  const WEAVER_STYLES = [
+    {
+      rgb: PALETTE.gold,
+      white: PALETTE.ivory,
+      glow: new THREE.Color('#ffd184'),
+      tint: '#ffe0a4',
+    },
+    {
+      rgb: PALETTE.ice,
+      white: PALETTE.ivory,
+      glow: new THREE.Color('#9ee8ff'),
+      tint: '#c9f2ff',
+    },
+  ];
+
+  const weaverTrailRibbons = [];
+  const weaverCometRibbons = [];
+  const weaverTrailSparkles = [];
+  const weaverHeads = [];
+
+  WEAVER_STYLES.forEach((style, which) => {
+    // Three offset luminous threads make each tail read as a thick, hot comet
+    // ribbon instead of a 1px line: one bright core, two soft halo strands.
+    for (let layer = 0; layer < 3; layer += 1) {
+      const count = WEAVE_TRAIL_SAMPLES;
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      for (let j = 0; j < count; j += 1) {
+        const s = j / (count - 1);
+        const fade = Math.pow(1 - s, 1.5);
+        const c = mixRgb(style.rgb, style.white, layer === 0 ? 0.2 + 0.22 * (1 - s) : 0.12);
+        const strength = layer === 0 ? 0.04 + 0.46 * fade : 0.018 + 0.16 * fade;
+        colors[j * 3] = c[0] * strength;
+        colors[j * 3 + 1] = c[1] * strength;
+        colors[j * 3 + 2] = c[2] * strength;
+      }
+      geometry.attributes.color.needsUpdate = true;
+      const material = new THREE.LineBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const line = new THREE.Line(geometry, material);
+      line.frustumCulled = false;
+      line.renderOrder = 7;
+      weaverRoot.add(line);
+      weaverTrailRibbons.push({ which, layer, line, geometry, material, positions });
+    }
+
+    // Camera-facing luminous ribbon: a true tapered comet tail (the WebGL
+    // line primitive is stuck at 1px, so the body of the tail needs triangles).
+    {
+      const count = WEAVE_TRAIL_SAMPLES;
+      const positions = new Float32Array(count * 2 * 3);
+      const colors = new Float32Array(count * 2 * 3);
+      const indices = [];
+      for (let j = 0; j < count; j += 1) {
+        const s = j / (count - 1);
+        const warm = Math.pow(1 - s, 3.0);
+        const c = mixRgb(style.rgb, style.white, 0.06 + 0.22 * warm);
+        const strength = 0.045 + 0.46 * Math.pow(1 - s, 1.22);
+        for (let sideIndex = 0; sideIndex < 2; sideIndex += 1) {
+          const k = (j * 2 + sideIndex) * 3;
+          colors[k] = c[0] * strength;
+          colors[k + 1] = c[1] * strength;
+          colors[k + 2] = c[2] * strength;
+        }
+        if (j < count - 1) {
+          const a = j * 2;
+          const b = a + 1;
+          const c2 = a + 2;
+          const d = a + 3;
+          indices.push(a, b, c2, b, d, c2);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geometry.setIndex(indices);
+      const material = new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 7;
+      weaverRoot.add(mesh);
+      weaverCometRibbons.push({ which, mesh, geometry, material, positions, width: mobile ? 0.06 : 0.075 });
+    }
+
+    // Sparks shed along the tail. They are re-positioned every frame from the
+    // analytic path, so timeline seeking reproduces exactly the same tail.
+    const positions = [];
+    const colors = [];
+    const sizes = [];
+    const phases = [];
+    const speeds = [];
+    const meta = [];
+    for (let i = 0; i < WEAVE_SPARKS; i += 1) {
+      const s = Math.pow(rng.next(), 1.42);
+      const ang = rng.range(0, TAU);
+      const jr = rng.range(0.018, 0.14) * (0.5 + s * 0.9);
+      const glint = rng.next() < 0.12 ? 1 : 0;
+      positions.push(0, 0, 0);
+      const col = mixRgb(style.rgb, PALETTE.ivory, rng.range(0.1, 0.6));
+      colors.push(...brighten(col, rng.range(0.88, 1.42)));
+      sizes.push(rng.range(0.036, 0.078) * (glint ? 2.05 : 1));
+      phases.push(rng.range(0, TAU));
+      speeds.push(rng.range(1.4, 4.2));
+      meta.push({ s, dx: Math.cos(ang) * jr, dy: rng.range(-0.065, 0.065), dz: Math.sin(ang) * jr });
+    }
+    const field = makeSparkleField({
+      positions,
+      colors,
+      sizes,
+      phases,
+      speeds,
+      pixelRatio,
+      opacity: 1,
+      twinkle: 0.78,
+      boost: 1.8,
+      renderOrder: 8,
+    });
+    registerTimed(field.material);
+    weaverRoot.add(field.points);
+    weaverTrailSparkles.push({ which, field, meta });
+
+    const head = new THREE.Group();
+    const haloMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: style.glow,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.scale.setScalar(2.7);
+    const coreMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: style.glow,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const core = new THREE.Sprite(coreMat);
+    core.scale.setScalar(1.05);
+    const starMat = new THREE.SpriteMaterial({
+      map: starTex,
+      color: new THREE.Color(style.tint),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const star = new THREE.Sprite(starMat);
+    star.scale.setScalar(1.05);
+    head.add(halo, core, star);
+    weaverRoot.add(head);
+    weaverHeads.push({ which, head, halo, core, star, haloMat, coreMat, starMat });
+  });
+
   /* --------------------------------- tree --------------------------------- */
 
   const treeGroup = new THREE.Group();
@@ -873,8 +1102,6 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     sizes: [],
     phases: [],
     delays: [],
-    durs: [],
-    spins: [],
     speeds: [],
     glints: [],
   };
@@ -898,14 +1125,13 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
   ];
 
   const addTreeParticle = (x, y, z, colorRgb, size, { glint = 0, boost = 1.0 } = {}) => {
-    const height01 = clamp01((y - 0.55) / 6.3);
     treeData.positions.push(x, y, z);
     treeData.colors.push(...brighten(colorRgb, boost));
     treeData.sizes.push(size * (glint ? 1 : 1));
     treeData.phases.push(rng.range(0, TAU));
-    treeData.delays.push(0.08 + 0.6 * (1 - height01) + rng.range(0, 0.72));
-    treeData.durs.push(1.04 + rng.range(0, 0.56) + height01 * 0.22);
-    treeData.spins.push(rng.range(1.0, 1.9) * (rng.next() < 0.22 ? 1.2 : 1));
+    // Not a time-of-flight morph: the particle simply waits for a weaver to
+    // sweep its azimuth at this height, then stays exactly where it was laid.
+    treeData.delays.push(weaveDepositTime(x, y, z));
     treeData.speeds.push(rng.range(1.0, 3.3));
     treeData.glints.push(glint);
   };
@@ -1001,9 +1227,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
   treeGeometry.setAttribute('aColor', new THREE.Float32BufferAttribute(treeData.colors, 3));
   treeGeometry.setAttribute('aSize', new THREE.Float32BufferAttribute(treeData.sizes, 1));
   treeGeometry.setAttribute('aPhase', new THREE.Float32BufferAttribute(treeData.phases, 1));
-  treeGeometry.setAttribute('aDelay', new THREE.Float32BufferAttribute(treeData.delays, 1));
-  treeGeometry.setAttribute('aDur', new THREE.Float32BufferAttribute(treeData.durs, 1));
-  treeGeometry.setAttribute('aSpin', new THREE.Float32BufferAttribute(treeData.spins, 1));
+  treeGeometry.setAttribute('aDeposit', new THREE.Float32BufferAttribute(treeData.delays, 1));
   treeGeometry.setAttribute('aSpeed', new THREE.Float32BufferAttribute(treeData.speeds, 1));
   treeGeometry.setAttribute('aGlint', new THREE.Float32BufferAttribute(treeData.glints, 1));
 
@@ -1161,12 +1385,27 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     const brng = makeRng(8000 + Math.round(cue.t * 1000));
 
     for (let i = 0; i < count; i += 1) {
-      positions.push(...cue.origin);
-      // Spherical scatter, slightly compressed toward the camera plane so it fills the frame evenly.
-      const theta = brng.range(0, TAU);
-      const z = brng.range(-1, 1);
-      const radial = Math.sqrt(Math.max(0, 1 - z * z));
-      dirs.push(Math.cos(theta) * radial, Math.sin(theta) * radial + (overrides.upBias ?? 0.16), z * 0.82);
+      if (overrides.treeBlast) {
+        // Seed the blast on the finished tree itself: sparks peel off its
+        // garlands and silhouettes, then wash radially out past the camera.
+        const y = brng.range(0.58, 7.02);
+        const phi = brng.range(0, TAU);
+        const radius = coneRadius(y) * brng.range(0.15, 1.05);
+        positions.push(Math.sin(phi) * radius, y, Math.cos(phi) * radius);
+        const theta = phi + brng.range(-0.42, 0.42);
+        const dx = Math.sin(theta) * brng.range(0.55, 1.0);
+        const dz = Math.cos(theta) * brng.range(0.55, 1.0);
+        const dy = (y - 3.3) * 0.07 + brng.range(-0.3, 0.8);
+        const len = Math.hypot(dx, dy, dz) || 1;
+        dirs.push(dx / len, dy / len, dz / len);
+      } else {
+        positions.push(...cue.origin);
+        // Spherical scatter, slightly compressed toward the camera plane so it fills the frame evenly.
+        const theta = brng.range(0, TAU);
+        const z = brng.range(-1, 1);
+        const radial = Math.sqrt(Math.max(0, 1 - z * z));
+        dirs.push(Math.cos(theta) * radial, Math.sin(theta) * radial + (overrides.upBias ?? 0.16), z * 0.82);
+      }
       const col = pickColor(brng, overrides.palette || [
         ['ivory', 0.33],
         ['gold', 0.24],
@@ -1219,12 +1458,13 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
 
   BURST_CUES.forEach((cue, index) => {
     const scale = cue.strength;
-    createBurstSystem(cue, Math.round((mobile ? 2800 : 5200) * (0.44 + 0.56 * scale)), {
-      minSpeed: 4.2 + scale * 2.8,
-      maxSpeed: 8.0 + scale * 6.0,
-      minLife: 1.25,
-      maxLife: 2.9,
-      upBias: index === 0 ? 0.12 : 0.2,
+    createBurstSystem(cue, mobile ? 4200 : 7600, {
+      minSpeed: 4.6 + scale * 3.2,
+      maxSpeed: 8.6 + scale * 6.6,
+      minLife: 1.15,
+      maxLife: 2.95,
+      upBias: 0.14,
+      treeBlast: true,
     });
   });
 
@@ -1347,12 +1587,18 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     { t: 1.32, pos: [0.0, 3.9, 9.6], target: [0.0, 1.5, 0], fov: 39.5 },
     { t: 1.82, pos: [0.0, 1.9, 11.3], target: [0.0, 1.12, 0], fov: 41.5 },
     { t: 2.55, pos: [0.0, 1.7, 11.9], target: [0.0, 1.95, 0], fov: 41.0 },
-    { t: 3.2, pos: [0.0, 2.0, 12.3], target: [0.0, 2.35, 0], fov: 40.5 },
-    { t: 4.45, pos: [0.0, 3.05, 13.4], target: [0.0, 2.8, 0], fov: 39.0 },
-    { t: 6.35, pos: [0.16, 3.75, 17.0], target: [0.0, 3.45, 0], fov: 37.5 },
-    { t: 7.85, pos: [0.0, 3.75, 18.2], target: [0.0, 3.48, 0], fov: 36.8 },
-    { t: 8.2, pos: [0.0, 4.1, 17.2], target: [0.0, 3.62, 0], fov: 36.0 },
-    { t: 8.48, pos: [0.0, 4.25, 10.8], target: [0.0, 4.05, 0], fov: 38.5 },
+    // 2.62–7.40: during the weave the camera is driven by the live head height
+    // (see the follow blend in update). These keys keep the surrounding shots
+    // coherent and give a clean hand-off into the complete-tree reveal.
+    { t: 2.95, pos: [0.3, 2.1, 11.1], target: [0.0, 1.65, 0], fov: 40.5 },
+    { t: 3.4, pos: [0.35, 2.8, 11.6], target: [0.0, 2.15, 0], fov: 40.0 },
+    { t: 4.45, pos: [0.0, 3.7, 12.8], target: [0.0, 3.0, 0], fov: 39.0 },
+    { t: 5.8, pos: [0.1, 5.1, 13.5], target: [0.0, 4.35, 0], fov: 38.0 },
+    { t: 7.2, pos: [0.0, 6.9, 13.8], target: [0.0, 5.8, 0], fov: 37.0 },
+    { t: 7.86, pos: [0.0, 4.65, 15.4], target: [0.0, 3.85, 0], fov: 37.4 },
+    { t: 8.12, pos: [0.0, 4.35, 14.6], target: [0.0, 4.0, 0], fov: 36.2 },
+    { t: 8.31, pos: [0.0, 4.35, 12.5], target: [0.0, 3.9, 0], fov: 38.8 },
+    { t: 8.62, pos: [0.0, 4.55, 14.7], target: [0.0, 3.72, 0], fov: 37.8 },
     { t: 9.48, pos: [0.2, 4.2, 15.0], target: [0.0, 3.55, 0], fov: 37.8 },
     { t: 11.05, pos: [0.72, 4.05, 15.5], target: [0.0, 3.5, 0], fov: 37.4 },
     { t: 13.0, pos: [0.5, 4.1, 15.3], target: [0.0, 3.45, 0], fov: 37.3 },
@@ -1410,6 +1656,35 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     let [px, py, pz] = cam.pos;
     let [tx, ty, tz] = cam.target;
     let fov = cam.fov;
+
+    // Camera follows the weaver heads up the tree. The look-at point rides
+    // just ahead of the luminous pair while the lens slowly pulls back with
+    // their altitude; both points and the freshly painted trail stay framed.
+    {
+      const weight =
+        smooth01(WEAVE_START - 0.04, WEAVE_START + 0.18, t) *
+        (1 - smooth01(WEAVE_END + 0.02, WEAVE_END + 0.52, t));
+      if (weight > 0.0001) {
+        const p = clamp01((t - WEAVE_START) / WEAVE_DURATION);
+        const yHead = mix(WEAVER_BASE_Y, WEAVER_TOP_Y, Math.pow(p, 1.04));
+        const theta = WEAVE_ANGLE0 + TAU * WEAVE_TURNS * p;
+        const lookY = yHead + mix(0.58, 0.3, p);
+        const followPos = [
+          Math.sin(theta * 0.5 + 0.8) * 0.72,
+          lookY + mix(1.25, 1.55, p),
+          mix(10.6, 13.75, easeInOutCubic(p)),
+        ];
+        const followTarget = [Math.sin(theta) * 0.12, lookY, 0];
+        const followFov = mix(41.0, 37.0, easeInOutCubic(p));
+        px = mix(px, followPos[0], weight);
+        py = mix(py, followPos[1], weight);
+        pz = mix(pz, followPos[2], weight);
+        tx = mix(tx, followTarget[0], weight);
+        ty = mix(ty, followTarget[1], weight);
+        tz = mix(tz, followTarget[2], weight);
+        fov = mix(fov, followFov, weight);
+      }
+    }
 
     if (state.aspect < 0.84) {
       // Portrait: keep the tree centred and pull back far enough to fit its crown + floor aura.
@@ -1478,9 +1753,9 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     /* floor galaxy */
     {
       const earlyIn = smooth01(1.0, 1.64, t);
-      const earlyOut = 1 - smooth01(3.05, 5.3, t);
+      const earlyOut = 1 - smooth01(3.0, 4.85, t);
       const early = earlyIn * earlyOut;
-      const lateIn = smooth01(7.9, 8.34, t);
+      const lateIn = smooth01(8.18, 8.64, t);
       const floorOpacity = Math.max(early * 0.94, lateIn);
       floorGroup.visible = floorOpacity > 0.002;
       if (floorGroup.visible) {
@@ -1504,7 +1779,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     {
       const appear = smooth01(1.62, 1.9, t);
       const grow = easeOutCubic(smooth01(1.62, 2.3, t));
-      const vanish = 1 - smooth01(2.36, 2.67, t);
+      const vanish = 1 - smooth01(2.58, 2.98, t);
       const opacity = appear * vanish;
       coneGroup.visible = opacity > 0.002;
       if (coneGroup.visible) {
@@ -1516,31 +1791,123 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       }
     }
 
-    /* fountain arcs */
+    /* twin weavers — two luminous heads with long comet trails paint the tree */
     {
-      const arcOpacity = smooth01(2.4, 2.6, t) * (1 - smooth01(4.15, 5.35, t));
-      const draw = smooth01(2.44, 3.12, t) * 1.08;
-      arcRoot.visible = arcOpacity > 0.002;
-      if (arcRoot.visible) {
-        arcMaterial.uniforms.uOpacity.value = arcOpacity;
-        arcMaterial.uniforms.uDrawScale.value = draw;
-        arcMaterial.uniforms.uPulse.value = p;
-        arcLines.forEach((arc, index) => {
-          const localDraw = clamp01(draw - index * 0.006);
-          arc.geometry.setDrawRange(0, Math.max(0, Math.floor(localDraw * (ARC_STEPS - 1)) + (localDraw > 0.01 ? 1 : 0)));
-          arc.material.opacity = arcOpacity * 0.42;
-        });
-        const core = smooth01(2.45, 2.95, t) * (1 - smooth01(3.7, 4.8, t));
-        fountainCoreMat.opacity = core * (0.24 + 0.16 * hit + 0.05 * Math.min(p, 1.2));
-        fountainCore.scale.setScalar(1.45 + 0.5 * Math.sin(t * 3.1) + hit * 1.6);
+      const weaverIn = smooth01(WEAVE_START - 0.04, WEAVE_START + 0.06, t);
+      const weaverOut = 1 - smooth01(WEAVE_END + 0.02, WEAVE_END + 0.56, t);
+      const weaveOpacity = weaverIn * weaverOut;
+      weaverRoot.visible = t >= WEAVE_START - 0.05 && t <= WEAVE_END + 0.58;
+      if (weaverRoot.visible) {
+        const tmp = [0, 0, 0];
+        const tmpPrev = [0, 0, 0];
+        const tmpNext = [0, 0, 0];
+        const activeSamples = Math.max(
+          1,
+          Math.min(
+            WEAVE_TRAIL_SAMPLES,
+            Math.floor(clamp01((t - WEAVE_START) / WEAVE_TRAIL_LIFE) * (WEAVE_TRAIL_SAMPLES - 1)) + 1,
+          ),
+        );
+        for (let which = 0; which < 2; which += 1) {
+          const hs = weaverHeads[which];
+          weavePoint(t, which, tmp);
+          hs.head.position.set(tmp[0], tmp[1] + 0.03 * Math.sin(t * 8.2 + which * 1.7), tmp[2]);
+          hs.haloMat.opacity = weaveOpacity * (0.17 + 0.04 * Math.min(p, 1.2));
+          hs.coreMat.opacity = weaveOpacity * (0.78 + 0.08 * Math.min(p, 1.2));
+          hs.starMat.opacity = weaveOpacity * (0.68 + 0.12 * Math.min(p, 1.2));
+          hs.halo.scale.setScalar(1.9 + 0.16 * Math.sin(t * 4.6 + which * 1.7));
+          hs.core.scale.setScalar(0.86 + 0.09 * Math.sin(t * 9.0 + which));
+          hs.star.scale.setScalar(0.92 + 0.13 * Math.sin(t * 7.4 + which * 2.0));
+
+          const twinkle = 0.8 + 0.2 * Math.sin(t * 11.0 + which * 2.4);
+          for (const ribbon of weaverTrailRibbons) {
+            if (ribbon.which !== which) continue;
+            ribbon.geometry.setDrawRange(0, activeSamples);
+            const arr = ribbon.positions;
+            for (let j = 0; j < activeSamples; j += 1) {
+              const s = j / (WEAVE_TRAIL_SAMPLES - 1);
+              const st = Math.max(WEAVE_START, t - s * WEAVE_TRAIL_LIFE);
+              weavePoint(st, which, tmp);
+              let ox = 0;
+              let oy = 0;
+              let oz = 0;
+              if (ribbon.layer !== 0) {
+                const rr = Math.hypot(tmp[0], tmp[2]) || 1;
+                const sgn = ribbon.layer === 1 ? 1 : -1;
+                ox = (tmp[0] / rr) * 0.042 * sgn;
+                oz = (tmp[2] / rr) * 0.042 * sgn;
+                oy = 0.045 * sgn;
+              }
+              arr[j * 3] = tmp[0] + ox;
+              arr[j * 3 + 1] = tmp[1] + oy;
+              arr[j * 3 + 2] = tmp[2] + oz;
+            }
+            ribbon.geometry.attributes.position.needsUpdate = true;
+            ribbon.material.opacity = weaveOpacity * (ribbon.layer === 0 ? 0.86 : 0.44) * twinkle;
+          }
+
+          // Tapered, camera-facing comet body.
+          for (const comet of weaverCometRibbons) {
+            if (comet.which !== which) continue;
+            comet.geometry.setDrawRange(0, Math.max(0, (activeSamples - 1) * 6));
+            const arr = comet.positions;
+            for (let j = 0; j < activeSamples; j += 1) {
+              const s = j / (WEAVE_TRAIL_SAMPLES - 1);
+              const st = Math.max(WEAVE_START, t - s * WEAVE_TRAIL_LIFE);
+              weavePoint(st, which, tmp);
+              weavePoint(Math.max(WEAVE_START, st - 0.012), which, tmpPrev);
+              weavePoint(st + 0.012, which, tmpNext);
+              const tx = tmpNext[0] - tmpPrev[0];
+              const ty = tmpNext[1] - tmpPrev[1];
+              const tz = tmpNext[2] - tmpPrev[2];
+              const vx = px - tmp[0];
+              const vy = py - tmp[1];
+              const vz = pz - tmp[2];
+              let sx = ty * vz - tz * vy;
+              let sy = tz * vx - tx * vz;
+              let sz = tx * vy - ty * vx;
+              const sl = Math.hypot(sx, sy, sz);
+              if (sl < 1e-5) {
+                sx = 0;
+                sy = 1;
+                sz = 0;
+              } else {
+                sx /= sl;
+                sy /= sl;
+                sz /= sl;
+              }
+              const width = comet.width * (0.3 + 0.95 * Math.pow(1 - s, 0.5)) * (1 - Math.pow(s, 8));
+              const k = j * 2 * 3;
+              arr[k] = tmp[0] + sx * width;
+              arr[k + 1] = tmp[1] + sy * width;
+              arr[k + 2] = tmp[2] + sz * width;
+              arr[k + 3] = tmp[0] - sx * width;
+              arr[k + 4] = tmp[1] - sy * width;
+              arr[k + 5] = tmp[2] - sz * width;
+            }
+            comet.geometry.attributes.position.needsUpdate = true;
+            comet.material.opacity = weaveOpacity * (0.8 + 0.08 * Math.min(p, 1.2)) * twinkle;
+          }
+
+          const spark = weaverTrailSparkles[which];
+          const sparkAttr = spark.field.points.geometry.attributes.position;
+          for (let i = 0; i < spark.meta.length; i += 1) {
+            const m = spark.meta[i];
+            const st = Math.max(WEAVE_START, t - m.s * WEAVE_TRAIL_LIFE);
+            weavePoint(st, which, tmp);
+            sparkAttr.setXYZ(i, tmp[0] + m.dx, tmp[1] + m.dy, tmp[2] + m.dz);
+          }
+          sparkAttr.needsUpdate = true;
+          spark.field.material.uniforms.uOpacity.value = weaveOpacity * (0.78 + 0.08 * Math.min(p, 1.1));
+        }
       }
     }
 
     /* tree */
     {
-      const treeVisible = t > 3.95;
+      const treeVisible = t > WEAVE_START - 0.02;
       treeGroup.visible = treeVisible;
-      const settledHaze = smooth01(6.65, 7.6, t);
+      const settledHaze = smooth01(WEAVE_END - 0.16, TREE_READY + 0.04, t);
       treeHazeMat.opacity = settledHaze * (0.07 + 0.025 * Math.min(p, 1.2) + 0.045 * hit);
       treeHaze.visible = treeHazeMat.opacity > 0.002;
       if (treeHaze.visible) {
@@ -1548,13 +1915,14 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
         treeHaze.scale.set(5.5 * hazeScale, 6.7 * hazeScale, 1);
       }
       if (treeVisible) {
-        const settled = smooth01(7.15, 7.65, t);
+        const settled = smooth01(WEAVE_END - 0.08, TREE_READY + 0.04, t);
         treeGroup.scale.setScalar(1 + 0.008 * Math.min(p, 1.2) * settled + 0.016 * hit * settled);
         treeGroup.rotation.y = Math.sin(t * 0.33) * 0.035;
         treeMaterial.uniforms.uOpacity.value = 1;
         treeMaterial.uniforms.uPulse.value = Math.min(p, 1.4) * (0.65 + 0.35 * settled) + hit * 0.22;
+        const strandReveal = clamp01((t - WEAVE_START) / (WEAVE_END - WEAVE_START + 0.22));
         treeThreadLines.forEach((thread, index) => {
-          const drawP = easeInOutCubic(clamp01((t - (4.14 + index * 0.045)) / 2.55));
+          const drawP = clamp01(strandReveal * 1.07 - index * 0.006);
           thread.geometry.setDrawRange(0, Math.max(0, Math.floor(drawP * (thread.count - 1)) + (drawP > 0.01 ? 1 : 0)));
           thread.material.opacity = drawP * (0.13 + 0.045 * Math.min(p, 1.2) + 0.07 * hit);
         });
@@ -1563,10 +1931,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
 
     /* top atom */
     {
-      const topEnv = Math.max(
-        0.45 * smooth01(5.4, 6.6, t),
-        0.55 * smooth01(7.9, 8.25, t),
-      );
+      const topEnv = smooth01(WEAVE_END - 0.04, TREE_READY - 0.02, t);
       topAtom.visible = topEnv > 0.002;
       if (topAtom.visible) {
         const atomScale = 1 + 0.03 * Math.min(p, 1.2) + 0.07 * hit;
@@ -1629,6 +1994,19 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     update,
     render,
     getPulse: (t) => ({ kick: kickEnvelope(t), impact: impactEnvelope(t) }),
-    debug: { treePoints },
+    debug: {
+      treePoints,
+      treeGroup,
+      topAtom,
+      weaverRoot,
+      weaverHeads,
+      weaverCometRibbons,
+      burstSystems,
+      depositRange: {
+        min: Math.min(...treeData.delays),
+        max: Math.max(...treeData.delays),
+        count: treeData.delays.length,
+      },
+    },
   };
 }

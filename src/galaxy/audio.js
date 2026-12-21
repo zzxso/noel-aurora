@@ -686,7 +686,7 @@ export class GalaxyAudio {
     this._whoosh(when(4.45), 1.35, 0.16, true);
     this._whoosh(when(7.72), 0.5, 0.13, false);
 
-    // Dotted arpeggio during the portal / fountain scene (8th notes).
+    // Dotted arpeggio during the portal → gold-cone launch scene (8th notes).
     const introNotes = [86, 89, 93, 91, 88, 86, 84, 81, 84, 86, 89, 93, 96, 93, 91, 88];
     for (let i = 0; i < 21; i += 1) {
       const t = 0.24 + i * 0.255;

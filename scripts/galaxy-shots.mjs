@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const times = (process.argv[2] || '0.35,0.75,1.15,1.6,2.1,2.45,2.8,3.15,3.7,4.3,5.0,5.8,6.5,7.3,8.0,8.24,8.5,9.2,10.0,11.2,12.4,13.35,14.3,15.5,17.2')
+const times = (process.argv[2] || '0.75,1.8,2.4,2.9,3.15,4.0,5.2,6.4,7.2,7.8,8.05,8.25,8.6,9.2,10.3,13.4,14.3,15.5,17.2,18.0')
   .split(',')
   .map(Number);
 const viewport = (process.argv[3] || '1440x900').split('x').map(Number);

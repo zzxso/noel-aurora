@@ -54,6 +54,51 @@ async function openGalaxy(page, viaTouch = false) {
   wire(page, 'desktop-galaxy');
   await loadDebug(page);
 
+  // The first screen itself must offer a direct galaxy entry — no prior
+  // scrolling, no watching the five-scene story, no epilogue unlock.
+  const directEntry = await page.evaluate(() => {
+    const cta = document.querySelector('.hero__galaxy-cta');
+    const box = cta?.getBoundingClientRect();
+    return {
+      exists: Boolean(cta),
+      text: cta?.innerText.replace(/\s+/g, ' '),
+      visible: Boolean(box && box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight),
+      scrollY: window.scrollY,
+      activeChapter: window.__NOEL__.state.activeChapter,
+      inStoryLocked: Boolean(cta?.closest('.chapter')?.inert),
+    };
+  });
+  assert.equal(directEntry.exists, true);
+  assert.ok(directEntry.visible, 'The galaxy entry is not visible on the first screen');
+  assert.equal(directEntry.scrollY, 0);
+  assert.equal(directEntry.activeChapter, 0);
+  assert.equal(directEntry.inStoryLocked, false);
+  await page.click('.hero__galaxy-cta');
+  await page.waitForFunction(
+    () => window.__NOEL__.galaxy.isOpen && !window.__NOEL__.galaxy.isRestarting,
+    null,
+    { timeout: 30000 },
+  );
+  await page.waitForTimeout(450);
+  const directOpened = await page.evaluate(() => ({
+    open: window.__NOEL__.galaxy.isOpen,
+    storyStillAt: window.__NOEL__.state.activeChapter,
+    brandLogo: (() => {
+      const img = document.querySelector('.galaxy__brand-logo');
+      return { loaded: Boolean(img?.complete && img.naturalWidth > 0), width: img?.naturalWidth || 0 };
+    })(),
+    brandText: document.querySelector('.galaxy__brand')?.innerText.replace(/\s+/g, ' '),
+  }));
+  assert.equal(directOpened.open, true);
+  assert.equal(directOpened.storyStillAt, 0, 'The direct entry unexpectedly moved the main story first');
+  assert.equal(directOpened.brandLogo.loaded, true, 'The galaxy top-bar zzx logo did not load');
+  assert.ok(directOpened.brandText.includes('zzx'));
+  report.checks.directEntry = { directEntry, directOpened };
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(1100);
+  assert.equal(await page.evaluate(() => window.__NOEL__.galaxy.isOpen), false);
+  assert.equal(await page.evaluate(() => window.__NOEL__.state.activeChapter), 0);
+
   // Existing five-scene state before entering.
   const before = await page.evaluate(() => ({
     active: window.__NOEL__.state.activeChapter,
@@ -82,6 +127,9 @@ async function openGalaxy(page, viaTouch = false) {
     title: document.querySelector('#galaxy-title').innerText,
     titleAriaHidden: document.querySelector('#galaxy-copy').getAttribute('aria-hidden'),
     focus: document.activeElement?.id,
+    brandLogoLoaded: Boolean(
+      document.querySelector('.galaxy__brand-logo')?.complete && document.querySelector('.galaxy__brand-logo')?.naturalWidth > 0,
+    ),
   }));
   assert.equal(opened.open, true);
   assert.equal(opened.mainFlag, true);
@@ -98,6 +146,7 @@ async function openGalaxy(page, viaTouch = false) {
   assert.equal(opened.title.replace(/\s+/g, ''), '鎏金星河圣夜织梦');
   assert.equal(opened.titleAriaHidden, 'true', 'Title should still be hidden at the opening');
   assert.equal(opened.focus, 'galaxy-back');
+  assert.equal(opened.brandLogoLoaded, true);
   assert.ok(opened.canvas[0] >= 2500 && opened.canvas[1] >= 1500, 'Galaxy canvas is unexpectedly small');
   await page.screenshot({ path: resolve(outDir, 'galaxy-desktop-opening.png') });
   report.checks.opened = { before, opened };
@@ -287,17 +336,25 @@ async function openGalaxy(page, viaTouch = false) {
   const radioOn = await page.evaluate(() => ({
     enabled: window.__NOEL__.state.sound.enabled,
     pressed: document.querySelector('#sound-toggle').getAttribute('aria-pressed'),
+    bgmPaused: window.__NOEL__.state.sound.bgm?.paused,
+    bgmTime: window.__NOEL__.state.sound.bgm?.currentTime,
   }));
   assert.equal(radioOn.enabled, true);
+  assert.equal(radioOn.bgmPaused, false, 'The supplied starry-night BGM did not start with the radio');
   await openGalaxy(page);
   await page.waitForTimeout(650);
   const radioDuring = await page.evaluate(() => ({
     enabled: window.__NOEL__.state.sound.enabled,
     scenePaused: window.__NOEL__.state.sound.scenePaused,
     ctxState: window.__NOEL__.state.sound.ctx?.state || 'none',
+    bgmPaused: window.__NOEL__.state.sound.bgm?.paused,
+    bgmTime: window.__NOEL__.state.sound.bgm?.currentTime,
+    galaxyAudioRunning: window.__NOEL__.galaxy.debugState().audio.ctxState,
   }));
   assert.equal(radioDuring.enabled, true, 'Radio preference got lost when entering galaxy');
   assert.equal(radioDuring.scenePaused, true, 'Original radio did not duck during galaxy');
+  assert.equal(radioDuring.bgmPaused, true, 'The starry-night BGM did not pause while galaxy took over');
+  assert.equal(radioDuring.galaxyAudioRunning, 'running');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(900);
   const radioAfter = await page.evaluate(() => ({
@@ -305,13 +362,68 @@ async function openGalaxy(page, viaTouch = false) {
     scenePaused: window.__NOEL__.state.sound.scenePaused,
     ctxState: window.__NOEL__.state.sound.ctx?.state || 'none',
     pressed: document.querySelector('#sound-toggle').getAttribute('aria-pressed'),
+    bgmPaused: window.__NOEL__.state.sound.bgm?.paused,
+    bgmTime: window.__NOEL__.state.sound.bgm?.currentTime,
   }));
   assert.equal(radioAfter.enabled, true);
   assert.equal(radioAfter.scenePaused, false, 'Original radio did not resume after galaxy');
   assert.equal(radioAfter.ctxState, 'running');
   assert.equal(radioAfter.pressed, 'true');
+  assert.equal(radioAfter.bgmPaused, false, 'The starry-night BGM did not resume after leaving galaxy');
+  assert.ok(radioAfter.bgmTime > radioDuring.bgmTime + 0.45, 'The starry-night BGM did not continue from where it paused');
   await page.click('#sound-toggle');
+  await page.waitForTimeout(450);
+  assert.equal(await page.evaluate(() => window.__NOEL__.state.sound.bgm?.paused), true, 'The BGM did not stop when the radio was switched off');
   report.checks.radioHandoff = { radioOn, radioDuring, radioAfter };
+
+  // Choreography invariants: two comets grow the tree, it is complete before
+  // the single blast, and only one burst system exists.
+  await openGalaxy(page);
+  await page.waitForTimeout(500);
+  const choreography = await page.evaluate(async () => {
+    const galaxy = window.__NOEL__.galaxy;
+    const debug = galaxy.visuals.debug;
+    const snap = {};
+    for (const time of [3.2, 5.2, 7.0, 7.7, 8.0, 8.3, 9.5]) {
+      galaxy.debugSeek(time, { hideChrome: true });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      snap[time] = {
+        weaverRoot: debug.weaverRoot.visible,
+        treeGroup: debug.treeGroup.visible,
+        topAtom: debug.topAtom.visible,
+        burstVisible: debug.burstSystems[0].points.visible,
+        burstCount: debug.burstSystems.length,
+        headsCount: debug.weaverHeads.length,
+        cometRibbons: debug.weaverCometRibbons.length,
+      };
+    }
+    return {
+      snap,
+      depositRange: debug.depositRange,
+      blastTime: debug.burstSystems[0].start,
+    };
+  });
+  assert.ok(choreography.depositRange.count > 12000, 'The woven tree has too few particles');
+  assert.ok(choreography.depositRange.min >= 2.57, 'Tree particles appeared before the weavers launched');
+  assert.ok(choreography.depositRange.max < 7.7, 'Some tree particles are still being laid after the tree should be complete');
+  assert.ok(choreography.depositRange.max + 0.28 < choreography.blastTime - 0.25, 'The blast does not leave time for a complete tree');
+  assert.equal(choreography.snap[3.2].weaverRoot, true);
+  assert.equal(choreography.snap[3.2].treeGroup, true);
+  assert.equal(choreography.snap[3.2].burstVisible, false, 'Blast fired before the tree was built');
+  assert.equal(choreography.snap[5.2].weaverRoot, true);
+  assert.equal(choreography.snap[5.2].burstVisible, false);
+  assert.equal(choreography.snap[7.7].topAtom, true, 'Top atom did not appear when the tree was complete');
+  assert.equal(choreography.snap[7.7].burstVisible, false);
+  assert.equal(choreography.snap[8.0].burstVisible, false, 'Blast fired before the 8.23 s beat');
+  assert.equal(choreography.snap[8.0].weaverRoot, false, 'Comet heads overstayed the completed tree');
+  assert.equal(choreography.snap[8.3].burstVisible, true, 'The single blast did not fire on the 8.23 s beat');
+  assert.equal(choreography.snap[8.3].burstCount, 1, 'More than one dust burst system exists');
+  assert.equal(choreography.snap[8.3].headsCount, 2, 'The build must have exactly two comet heads');
+  assert.equal(choreography.snap[8.3].cometRibbons, 2, 'The build must have exactly two comet ribbons');
+  assert.ok(Math.abs(choreography.blastTime - 8.2271) < 0.01, `Unexpected blast time ${choreography.blastTime}`);
+  report.checks.choreography = choreography;
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
   await context.close();
 }
 

@@ -251,6 +251,29 @@ a {
   opacity: 0.86;
 }
 
+.brand__logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border: 1px solid rgba(240, 206, 148, 0.46);
+  border-radius: 13px;
+  box-shadow: 0 5px 22px rgba(4, 9, 18, 0.45), 0 0 20px rgba(243, 172, 110, 0.14);
+  transition: transform 0.45s var(--ease), border-color 0.35s ease;
+}
+
+.brand:hover .brand__logo {
+  border-color: rgba(255, 228, 180, 0.78);
+  transform: rotate(-2deg) scale(1.04);
+}
+
+.brand__name--zzx {
+  font-size: 33px;
+  font-style: italic;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+}
+
 .brand__star {
   color: var(--gold);
   font-size: 15px;
@@ -934,6 +957,15 @@ a {
   color: var(--gold-bright);
 }
 
+.hero__galaxy-short {
+  display: none;
+}
+
+.hero__galaxy-cta svg {
+  width: 14px;
+  height: 14px;
+}
+
 .btn--full {
   width: 100%;
   margin-top: 12px;
@@ -1516,7 +1548,7 @@ body.is-galaxy-mode {
   left: 50%;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
   color: rgba(245, 231, 204, 0.55);
   font-size: 9.5px;
@@ -1526,12 +1558,22 @@ body.is-galaxy-mode {
   transform: translate(-50%, -50%);
 }
 
-.galaxy__brand span:first-child {
+.galaxy__brand-logo {
+  width: 29px;
+  height: 29px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 227, 172, 0.42);
+  border-radius: 50%;
+  box-shadow: 0 0 16px rgba(255, 184, 114, 0.2);
+}
+
+.galaxy__brand-name {
   color: #f8ead0;
   font-family: var(--font-en);
-  font-size: 18px;
+  font-size: 20px;
+  font-style: italic;
   font-weight: 500;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.03em;
 }
 
 .galaxy__brand i {
@@ -1870,7 +1912,12 @@ body.is-galaxy-mode {
     transform: none;
   }
 
-  .galaxy__brand span:first-child {
+  .galaxy__brand-logo {
+    width: 25px;
+    height: 25px;
+  }
+
+  .galaxy__brand-name {
     font-size: 16px;
   }
 
@@ -1993,11 +2040,11 @@ body.is-galaxy-mode {
     gap: 5px;
   }
 
-  .galaxy__brand span:first-child {
+  .galaxy__brand-name {
     font-size: 16px;
   }
 
-  .galaxy__brand span:last-child {
+  .galaxy__brand-part {
     font-size: 9px;
     letter-spacing: 0.16em;
   }
@@ -2315,34 +2362,34 @@ html.has-cursor body.is-modal-open input:not([type='button']):not([type='submit'
 
 .loader__title {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin: 18px 0 4px;
+  gap: clamp(16px, 2.4vw, 28px);
+  margin: 22px 0 10px;
 }
 
-.loader__title span {
-  padding-right: 0.08em;
+.loader__logo {
+  flex: none;
+  width: clamp(78px, 9.2vw, 116px);
+  height: clamp(78px, 9.2vw, 116px);
+  object-fit: cover;
+  border: 1px solid rgba(255, 227, 177, 0.5);
+  border-radius: 24%;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42), 0 0 42px rgba(248, 160, 112, 0.16);
+}
+
+.loader__wordmark {
   color: #f4dfb5;
   font-family: var(--font-en);
-  font-size: clamp(116px, 15vw, 188px);
+  font-size: clamp(86px, 11vw, 142px);
   font-style: italic;
   font-weight: 400;
-  line-height: 0.83;
-  letter-spacing: -0.04em;
-  background: linear-gradient(114deg, #fff9ec 0%, #f8e1b2 36%, #d1a066 76%, #f0d397 100%);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  background: linear-gradient(114deg, #fff9ec 0%, #f8e1b2 36%, #e0a974 76%, #f0d397 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-}
-
-.loader__title i {
-  margin-top: 17px;
-  color: var(--gold);
-  font-size: 19px;
-  font-style: normal;
-  text-shadow: 0 0 24px rgba(233, 196, 128, 0.8);
-  animation: loaderTwinkle 2.2s ease-in-out infinite;
 }
 
 .loader__sub {
@@ -2559,6 +2606,12 @@ html.has-cursor body.is-modal-open input:not([type='button']):not([type='submit'
 
   .brand__name {
     font-size: 27px;
+  }
+
+  .brand__logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
   }
 
   .brand__cn {
@@ -2780,9 +2833,27 @@ html.has-cursor body.is-modal-open input:not([type='button']):not([type='submit'
     gap: 9px;
   }
 
+  .brand__logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
   .brand__name {
     font-size: 29px;
     letter-spacing: 0.12em;
+  }
+
+  .brand__name--zzx {
+    letter-spacing: 0.015em;
+  }
+
+  .hero__galaxy-long {
+    display: none;
+  }
+
+  .hero__galaxy-short {
+    display: inline;
   }
 
   .sound-btn {
@@ -2992,6 +3063,16 @@ html.has-cursor body.is-modal-open input:not([type='button']):not([type='submit'
 
   .brand__name {
     font-size: 24px;
+  }
+
+  .brand__logo {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .brand__name--zzx {
+    letter-spacing: 0.015em;
   }
 
   .brand__star {

@@ -1,9 +1,12 @@
 /**
- * Snow-night radio: an original, fully procedural music-box nocturne.
- * No audio files are loaded — pads, bells, wind and firework booms are all
- * synthesized with the Web Audio API, and only start after a user gesture.
+ * Snow-night radio: starry-night background music supplied for 星夜篇,
+ * layered with procedural bell / firework sound effects and soft winter wind.
+ * The track is bundled into the single-file build and only starts on a gesture.
  */
 
+import starryNightBgm from './assets/starry-night-bgm.m4a?url';
+
+const BGM_VOLUME = 0.52;
 const TEMPO = 76;
 const STEP_DURATION = 60 / TEMPO / 2;
 const midiToHz = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
@@ -60,22 +63,24 @@ export class Soundtrack {
     try {
       this.scenePaused = false;
       if (!this.ctx) this._build();
+      this.enabled = true;
+      // This is the real 星夜篇 background music (bundled as a data URL).
+      // Calling play() synchronously inside the click/key gesture keeps the
+      // browser's autoplay policy happy.
+      this._startBgm(0.8);
       if (this.ctx.state === 'suspended') await this.ctx.resume();
       window.clearTimeout(this._suspendTimer);
-      this.enabled = true;
       const now = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(now);
       this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
       this.master.gain.exponentialRampToValueAtTime(0.7, now + 0.9);
-      if (!this.timer) {
-        this.nextStepTime = now + 0.16;
-        this.step = 0;
-        this.timer = window.setInterval(() => this._schedule(), 90);
-      }
       this.onChange?.(true);
       return true;
     } catch (error) {
       console.warn('Web Audio is unavailable:', error);
+      this.enabled = false;
+      this._clearBgmFade();
+      this.bgm?.pause();
       return false;
     }
   }
@@ -84,8 +89,7 @@ export class Soundtrack {
     if (!this.ctx || !this.enabled) return;
     this.enabled = false;
     this.scenePaused = false;
-    window.clearInterval(this.timer);
-    this.timer = null;
+    this._pauseBgm(true);
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setTargetAtTime(0.0001, now, 0.14);
@@ -110,8 +114,7 @@ export class Soundtrack {
   async pauseForScene() {
     if (!this.ctx || !this.enabled || this.scenePaused) return;
     this.scenePaused = true;
-    window.clearInterval(this.timer);
-    this.timer = null;
+    this._pauseBgm(true);
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
@@ -138,10 +141,54 @@ export class Soundtrack {
     this.master.gain.cancelScheduledValues(now);
     this.master.gain.setValueAtTime(Math.max(0.0001, this.master.gain.value), now);
     this.master.gain.exponentialRampToValueAtTime(0.7, now + 0.55);
-    if (!this.timer) {
-      this.nextStepTime = now + 0.18;
-      this.timer = window.setInterval(() => this._schedule(), 90);
+    this._startBgm(0.55);
+  }
+
+  _clearBgmFade() {
+    if (this._bgmFadeTimer) {
+      window.clearInterval(this._bgmFadeTimer);
+      this._bgmFadeTimer = null;
     }
+  }
+
+  _fadeBgm(target, seconds = 0.4, pauseAtEnd = false) {
+    this._clearBgmFade();
+    const bgm = this.bgm;
+    if (!bgm) return;
+    const from = bgm.volume;
+    const duration = Math.max(24, seconds * 1000);
+    const startedAt = performance.now();
+    this._bgmFadeTimer = window.setInterval(() => {
+      const p = Math.min(1, (performance.now() - startedAt) / duration);
+      bgm.volume = Math.max(0.0001, Math.min(1, from + (target - from) * p));
+      if (p >= 1) {
+        this._clearBgmFade();
+        if (pauseAtEnd) bgm.pause();
+      }
+    }, 30);
+  }
+
+  _startBgm(fade = 0.7) {
+    if (!this.bgm) {
+      this.bgm = new Audio(starryNightBgm);
+      this.bgm.loop = true;
+      this.bgm.preload = 'auto';
+      this.bgm.playsInline = true;
+      this.bgm.volume = 0.0001;
+      this.bgm.setAttribute('aria-hidden', 'true');
+    }
+    const promise = this.bgm.play();
+    if (promise && typeof promise.catch === 'function') {
+      promise.catch((error) => {
+        console.warn('Starry-night BGM could not start:', error);
+      });
+    }
+    this._fadeBgm(BGM_VOLUME, fade, false);
+  }
+
+  _pauseBgm(pause = true) {
+    if (!this.bgm) return;
+    this._fadeBgm(0.0001, 0.22, pause);
   }
 
   _build() {

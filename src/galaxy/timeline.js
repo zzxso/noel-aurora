@@ -12,6 +12,18 @@ export const TITLE_START = 13.42;
 
 export const beatTime = (beat) => GALAXY_BEAT0 + beat * GALAXY_BEAT;
 
+/**
+ * 双星织树 · 两个带拖尾的光点从金色光锥起飞，沿锥形螺旋缓慢爬升。
+ * 拖尾扫过的路径就是树：静态树体只在光点经过后留下，升至树顶即完整成形。
+ * WEAVE_END 之后，最后一批粒子的方位延迟仍会补全树冠；BLAST_TIME 之前整棵树
+ * 已经完整、树顶原子星环已经点亮，然后只爆一次。
+ */
+export const WEAVE_START = 2.62;
+export const WEAVE_END = 7.3;
+export const WEAVE_TURNS = 7;
+export const TREE_READY = 7.68;
+export const BLAST_TIME = beatTime(15); // 8.227 s
+
 const grooveKicks = Array.from({ length: 11 }, (_, k) => beatTime(k));
 
 // 8-hit sixteenth-note kick roll from beat 15.0 to 16.75 → 8.227 s … 9.118 s.
@@ -26,8 +38,8 @@ export const KICK_CUES = [...grooveKicks, ...rollKicks, ...mainKicks];
 
 /** Big cinematic hits taken from the reference energy envelope. */
 export const IMPACT_CUES = [
-  { t: beatTime(5), strength: 0.72 }, // 3.14 s — fountain opens
-  { t: beatTime(15), strength: 1.0 }, // 8.23 s — DROP / camera punch
+  { t: beatTime(5), strength: 0.72 }, // 3.14 s — the two weavers flare out
+  { t: BLAST_TIME, strength: 1.0 }, // 8.23 s — one explosion after the tree is complete
   { t: beatTime(25), strength: 1.0 }, // 13.31 s — title impact
   { t: beatTime(29), strength: 0.62 }, // 15.35 s
   { t: beatTime(31), strength: 0.6 }, // 16.36 s
@@ -57,18 +69,17 @@ export const RING_CUES = [
   beatTime(33),
 ];
 
-/** Dust bursts thrown into the lens at the three biggest moments. */
+/** One and only one blast: fired after the complete tree has settled. */
 export const BURST_CUES = [
-  { t: beatTime(15), strength: 1.0, origin: [0, 3.5, 0], kind: 'gold' },
-  { t: beatTime(25), strength: 0.86, origin: [0, 2.1, 0], kind: 'iridescent' },
-  { t: beatTime(29), strength: 0.42, origin: [0, 1.25, 0], kind: 'gold' },
+  { t: BLAST_TIME, strength: 1.0, origin: [0, 3.5, 0], kind: 'gold' },
 ];
 
 export const PHASES = [
   { start: 0, name: '星环苏醒', label: 'GENESIS' },
-  { start: 1.62, name: '金色喷泉', label: 'FOUNTAIN' },
-  { start: 4.05, name: '圣树初现', label: 'WEAVING' },
-  { start: 7.96, name: '星河盛放', label: 'RADIANCE' },
+  { start: 1.62, name: '星池凝光', label: 'CONVERGENCE' },
+  { start: WEAVE_START, name: '双星织树', label: 'WEAVING' },
+  { start: WEAVE_END, name: '星树初成', label: 'COMPLETION' },
+  { start: BLAST_TIME, name: '星河盛放', label: 'RADIANCE' },
   { start: 13.36, name: '圣夜定格', label: 'ETERNITY' },
 ];
 
