@@ -1,0 +1,48 @@
+{
+  "project": "NOËL · 星河篇圣诞树造型提案",
+  "status": "awaiting selection — live site not changed",
+  "board": "tree-options-sheet.jpg",
+  "options": [
+    {
+      "id": "A",
+      "name": "冰晶琉璃",
+      "en": "CRYSTAL AURORA",
+      "file": "A-crystal-aurora.png",
+      "palette": "冰蓝 / 雪紫 / 珠光白 / 少量玫瑰粉",
+      "materials": "切面玻璃松枝、悬垂水晶露珠、漂浮冰晶碎片、细碎霜光",
+      "mood": "清冷 · 高级 · 雕塑感"
+    },
+    {
+      "id": "B",
+      "name": "鎏金丝瀑",
+      "en": "LIQUID GOLD",
+      "file": "B-liquid-gold.png",
+      "palette": "香槟金 / 琥珀 / 象牙白 / 微粉珍珠",
+      "materials": "数百根流金丝线、缎带层弧、暖金珠链、垂落珍珠",
+      "mood": "奢华 · 温暖 · 丝滑"
+    },
+    {
+      "id": "C",
+      "name": "极光羽衣",
+      "en": "AURORA PLUMES",
+      "file": "C-aurora-plumes.png",
+      "palette": "翡翠青 / 极光紫 / 玫瑰粉 / 鎏金点缀",
+      "materials": "孔雀羽般逐层展开的羽片、羽脉细丝、羽尖星露、极光花冠",
+      "mood": "梦幻 · 灵动 · 色彩丰富"
+    },
+    {
+      "id": "D",
+      "name": "星轨钻石",
+      "en": "CELESTIAL LATTICE",
+      "file": "D-celestial-lattice.png",
+      "palette": "靛蓝 / 电光青 / 星紫 / 香槟金节点",
+      "materials": "星座节点切面网格、阶梯钻石轮廓、悬挂星饰、行星轨道与三重原子星环",
+      "mood": "极简 · 未来 · 几何"
+    }
+  ],
+  "hybrid_examples": [
+    "A 的冰晶切面 + B 的鎏金配色",
+    "C 的羽片结构 + A 的冷色水晶材质",
+    "D 的星轨节点 + C 的极光配色"
+  ]
+}
