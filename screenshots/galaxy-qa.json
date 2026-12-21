@@ -24,7 +24,7 @@
         "active": 0,
         "scrollY": 0,
         "mainSound": false,
-        "mainFps": 96.9321474966079
+        "mainFps": 83.55714712038649
       },
       "opened": {
         "open": true,
@@ -42,15 +42,21 @@
           "debugTime": null,
           "titleVisible": false,
           "phase": 1,
+          "duration": 50.272608,
           "audio": {
             "started": true,
             "paused": false,
             "muted": false,
             "usingAudioClock": true,
             "ctxState": "running",
-            "scheduledNodes": 803,
-            "time": 1.06,
-            "level": 0.0184
+            "time": 1.052,
+            "duration": 50.273,
+            "currentTime": 1.052,
+            "volume": 0.62,
+            "readyState": 4,
+            "elementPaused": false,
+            "elementMuted": false,
+            "error": null
           },
           "viewport": [
             1440,
@@ -69,14 +75,14 @@
       }
     },
     "playback": {
-      "mediaDelta": 0.7081000000014903,
-      "wallDelta": 0.708,
-      "fps": 114.4278606964325
+      "mediaDelta": 0.7221620000000002,
+      "wallDelta": 0.714,
+      "fps": 116.1866931478782
     },
     "pauseResume": {
       "pausedA": {
         "paused": true,
-        "time": 7.094400000002237,
+        "time": 7.083942,
         "state": {
           "isOpen": true,
           "isEnded": false,
@@ -84,15 +90,21 @@
           "debugTime": null,
           "titleVisible": false,
           "phase": 3,
+          "duration": 50.272608,
           "audio": {
             "started": true,
             "paused": true,
             "muted": false,
             "usingAudioClock": true,
             "ctxState": "suspended",
-            "scheduledNodes": 803,
-            "time": 7.09,
-            "level": 0.009
+            "time": 7.084,
+            "duration": 50.273,
+            "currentTime": 7.084,
+            "volume": 0.62,
+            "readyState": 4,
+            "elementPaused": true,
+            "elementMuted": false,
+            "error": null
           },
           "viewport": [
             1440,
@@ -101,34 +113,63 @@
           "hidden": false
         }
       },
-      "pausedB": 7.094400000002237,
+      "pausedB": 7.083942,
       "resumed": {
         "paused": false,
-        "time": 7.649000000003726,
+        "time": 7.662907,
         "label": "暂停"
       }
     },
     "mute": {
       "muted": {
         "muted": true,
-        "level": 0.00019390716653219922,
         "pressed": "false",
-        "offClass": true
+        "offClass": true,
+        "state": {
+          "started": true,
+          "paused": false,
+          "muted": true,
+          "usingAudioClock": true,
+          "ctxState": "running",
+          "time": 8.078,
+          "duration": 50.273,
+          "currentTime": 8.078,
+          "volume": 0.62,
+          "readyState": 4,
+          "elementPaused": false,
+          "elementMuted": true,
+          "error": null
+        }
       },
       "unmuted": {
         "muted": false,
-        "level": 0.08988034966847015,
-        "pressed": "true"
+        "pressed": "true",
+        "state": {
+          "started": true,
+          "paused": false,
+          "muted": false,
+          "usingAudioClock": true,
+          "ctxState": "running",
+          "time": 8.62,
+          "duration": 50.273,
+          "currentTime": 8.62,
+          "volume": 0.62,
+          "readyState": 4,
+          "elementPaused": false,
+          "elementMuted": false,
+          "error": null
+        }
       }
     },
     "replay": {
       "replaying": {
-        "time": 0.1130000000000031,
+        "time": 0.066774,
         "ended": false,
-        "nodes": 803,
-        "usingAudioClock": true
+        "usingAudioClock": true,
+        "elementPaused": false,
+        "currentTime": 0.067
       },
-      "replayingLater": 1.0688999999985143
+      "replayingLater": 1.035539
     },
     "ended": {
       "ended": true,
@@ -138,9 +179,10 @@
       "titleAriaHidden": "false",
       "titleOpacity": "1",
       "progress": "scaleX(1)",
-      "time": "18.2",
+      "time": "50.3",
       "pauseLabel": "继续",
       "phase": "圣夜定格",
+      "total": "/ 50.3 s",
       "topOpacity": "1"
     },
     "closed": {
@@ -155,7 +197,7 @@
       "audioStarted": false,
       "scrollY": 0,
       "activeChapter": 0,
-      "mainFps": 98.47806624880795,
+      "mainFps": 97.44456597409294,
       "cursorVisibility": ""
     },
     "radioHandoff": {
@@ -163,14 +205,14 @@
         "enabled": true,
         "pressed": "true",
         "bgmPaused": false,
-        "bgmTime": 0.686239
+        "bgmTime": 0.647792
       },
       "radioDuring": {
         "enabled": true,
         "scenePaused": true,
         "ctxState": "suspended",
         "bgmPaused": true,
-        "bgmTime": 0.954023,
+        "bgmTime": 0.91282,
         "galaxyAudioRunning": "running"
       },
       "radioAfter": {
@@ -179,7 +221,7 @@
         "ctxState": "running",
         "pressed": "true",
         "bgmPaused": false,
-        "bgmTime": 1.854515
+        "bgmTime": 1.831837
       }
     },
     "choreography": {
@@ -191,7 +233,13 @@
           "burstVisible": false,
           "burstCount": 1,
           "headsCount": 2,
-          "cometRibbons": 2
+          "cometRibbons": 2,
+          "ornamentsVisible": false,
+          "goldOrbitsVisible": true,
+          "snowVisible": true,
+          "giftsVisible": false,
+          "titleVisible": false,
+          "phaseName": "双星织树"
         },
         "8": {
           "weaverRoot": false,
@@ -200,7 +248,43 @@
           "burstVisible": false,
           "burstCount": 1,
           "headsCount": 2,
-          "cometRibbons": 2
+          "cometRibbons": 2,
+          "ornamentsVisible": true,
+          "goldOrbitsVisible": true,
+          "snowVisible": true,
+          "giftsVisible": false,
+          "titleVisible": false,
+          "phaseName": "星树初成"
+        },
+        "24": {
+          "weaverRoot": false,
+          "treeGroup": true,
+          "topAtom": true,
+          "burstVisible": false,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2,
+          "ornamentsVisible": true,
+          "goldOrbitsVisible": true,
+          "snowVisible": true,
+          "giftsVisible": true,
+          "titleVisible": true,
+          "phaseName": "圣夜定格"
+        },
+        "45": {
+          "weaverRoot": false,
+          "treeGroup": true,
+          "topAtom": true,
+          "burstVisible": false,
+          "burstCount": 1,
+          "headsCount": 2,
+          "cometRibbons": 2,
+          "ornamentsVisible": true,
+          "goldOrbitsVisible": true,
+          "snowVisible": true,
+          "giftsVisible": true,
+          "titleVisible": true,
+          "phaseName": "圣夜定格"
         },
         "3.2": {
           "weaverRoot": true,
@@ -209,7 +293,13 @@
           "burstVisible": false,
           "burstCount": 1,
           "headsCount": 2,
-          "cometRibbons": 2
+          "cometRibbons": 2,
+          "ornamentsVisible": false,
+          "goldOrbitsVisible": false,
+          "snowVisible": true,
+          "giftsVisible": false,
+          "titleVisible": false,
+          "phaseName": "双星织树"
         },
         "5.2": {
           "weaverRoot": true,
@@ -218,7 +308,13 @@
           "burstVisible": false,
           "burstCount": 1,
           "headsCount": 2,
-          "cometRibbons": 2
+          "cometRibbons": 2,
+          "ornamentsVisible": false,
+          "goldOrbitsVisible": false,
+          "snowVisible": true,
+          "giftsVisible": false,
+          "titleVisible": false,
+          "phaseName": "双星织树"
         },
         "7.7": {
           "weaverRoot": true,
@@ -227,33 +323,61 @@
           "burstVisible": false,
           "burstCount": 1,
           "headsCount": 2,
-          "cometRibbons": 2
+          "cometRibbons": 2,
+          "ornamentsVisible": true,
+          "goldOrbitsVisible": true,
+          "snowVisible": true,
+          "giftsVisible": false,
+          "titleVisible": false,
+          "phaseName": "星树初成"
         },
-        "8.3": {
+        "8.4": {
           "weaverRoot": false,
           "treeGroup": true,
           "topAtom": true,
           "burstVisible": true,
           "burstCount": 1,
           "headsCount": 2,
-          "cometRibbons": 2
+          "cometRibbons": 2,
+          "ornamentsVisible": true,
+          "goldOrbitsVisible": true,
+          "snowVisible": true,
+          "giftsVisible": true,
+          "titleVisible": false,
+          "phaseName": "星河盛放"
         },
-        "9.5": {
+        "10.3": {
           "weaverRoot": false,
           "treeGroup": true,
           "topAtom": true,
           "burstVisible": true,
           "burstCount": 1,
           "headsCount": 2,
-          "cometRibbons": 2
+          "cometRibbons": 2,
+          "ornamentsVisible": true,
+          "goldOrbitsVisible": true,
+          "snowVisible": true,
+          "giftsVisible": true,
+          "titleVisible": false,
+          "phaseName": "星河盛放"
         }
       },
       "depositRange": {
-        "min": 2.611091749329459,
-        "max": 7.653060714245846,
-        "count": 14349
+        "min": 2.6015155204744596,
+        "max": 7.64727875337249,
+        "count": 15828
       },
-      "blastTime": 8.227118644067795
+      "blastTime": 8.227118644067795,
+      "trailLife": 0.56,
+      "counts": {
+        "ornaments": 38,
+        "ornamentStars": 10,
+        "specialOrnaments": 5,
+        "snowflakes": 96,
+        "goldBeads": 393,
+        "gifts": 5,
+        "canes": 2
+      }
     },
     "mobileOpened": {
       "state": {
@@ -263,15 +387,21 @@
         "debugTime": null,
         "titleVisible": false,
         "phase": 1,
+        "duration": 50.272608,
         "audio": {
           "started": true,
           "paused": false,
           "muted": false,
           "usingAudioClock": true,
           "ctxState": "running",
-          "scheduledNodes": 803,
-          "time": 0.92,
-          "level": 0.0916
+          "time": 0.838,
+          "duration": 50.273,
+          "currentTime": 0.838,
+          "volume": 0.62,
+          "readyState": 4,
+          "elementPaused": false,
+          "elementMuted": false,
+          "error": null
         },
         "viewport": [
           390,

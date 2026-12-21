@@ -2,7 +2,7 @@ import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const times = (process.argv[2] || '0.75,1.8,2.4,2.9,3.15,4.0,5.2,6.4,7.2,7.8,8.05,8.25,8.6,9.2,10.3,13.4,14.3,15.5,17.2,18.0')
+const times = (process.argv[2] || '0.75,1.8,2.4,3.15,4.6,5.2,5.8,6.4,7.3,7.85,8.25,9.2,10.3,14.3,17.2,24.0,32.0,40.0,48.0')
   .split(',')
   .map(Number);
 const viewport = (process.argv[3] || '1440x900').split('x').map(Number);
@@ -33,14 +33,14 @@ await page.waitForFunction(() => window.__NOEL__ && document.body.classList.cont
 await page.waitForTimeout(600);
 await page.click('.dock-btn--galaxy');
 await page.waitForFunction(() => window.__NOEL__.galaxy.isOpen && !window.__NOEL__.galaxy.isRestarting, null, { timeout: 30000 });
-await page.waitForTimeout(300);
+await page.waitForTimeout(1100);
 
 for (const t of times) {
   await page.evaluate(
     ({ time, hideChrome: hide }) => window.__NOEL__.galaxy.debugSeek(time, { hideChrome: hide }),
     { time: t, hideChrome },
   );
-  await page.waitForTimeout(t > 13.35 ? 1850 : 480);
+  await page.waitForTimeout(t > 13.35 ? 1850 : 900);
   const name = `g-${t.toFixed(2).replace('.', '_')}.png`;
   await page.screenshot({ path: resolve(outDir, name) });
 }

@@ -141,8 +141,16 @@ async function openGalaxy(page, viaTouch = false) {
   assert.equal(opened.headerInert, true, 'Main header is not inert behind the new scene');
   assert.equal(opened.historyState.audio.usingAudioClock, true, 'Audio clock is not driving the show');
   assert.equal(opened.historyState.audio.ctxState, 'running');
-  assert.ok(opened.historyState.audio.scheduledNodes > 500, 'Score was not scheduled');
-  assert.ok(opened.historyState.audio.level > 0.004, `Audio silent after open: ${opened.historyState.audio.level}`);
+  assert.ok(
+    Math.abs(opened.historyState.audio.duration - 50.27) < 0.2,
+    `Unexpected full-song duration: ${opened.historyState.audio.duration}`,
+  );
+  assert.equal(opened.historyState.audio.elementPaused, false, 'The supplied Mariah Carey track did not start');
+  assert.ok(opened.historyState.audio.readyState >= 2, 'The supplied track is not decoded');
+  assert.ok(opened.historyState.audio.volume > 0.3, 'The galaxy song fade-in did not advance');
+  assert.ok(opened.historyState.audio.time > 0.3, 'The galaxy song clock is not advancing');
+  assert.equal(opened.historyState.audio.error, null);
+  assert.equal(opened.historyState.duration > 50 && opened.historyState.duration < 51, true);
   assert.equal(opened.title.replace(/\s+/g, ''), '鎏金星河圣夜织梦');
   assert.equal(opened.titleAriaHidden, 'true', 'Title should still be hidden at the opening');
   assert.equal(opened.focus, 'galaxy-back');
@@ -217,24 +225,26 @@ async function openGalaxy(page, viaTouch = false) {
   await page.waitForTimeout(350);
   const muted = await page.evaluate(() => ({
     muted: window.__NOEL__.galaxy.audio.muted,
-    level: window.__NOEL__.galaxy.audio.getLevel(),
     pressed: document.querySelector('#galaxy-sound').getAttribute('aria-pressed'),
     offClass: document.querySelector('#galaxy-sound').classList.contains('is-off'),
+    state: window.__NOEL__.galaxy.audio.getState(),
   }));
   assert.equal(muted.muted, true);
   assert.equal(muted.pressed, 'false');
   assert.equal(muted.offClass, true);
-  assert.ok(muted.level < 0.015, `Audio was still audible after mute: ${muted.level}`);
+  assert.equal(muted.state.elementMuted, true, 'The audio element was not muted');
+  assert.equal(muted.state.elementPaused, false, 'Muting should not pause the song');
   await page.click('#galaxy-sound');
   await page.waitForTimeout(500);
   const unmuted = await page.evaluate(() => ({
     muted: window.__NOEL__.galaxy.audio.muted,
-    level: window.__NOEL__.galaxy.audio.getLevel(),
     pressed: document.querySelector('#galaxy-sound').getAttribute('aria-pressed'),
+    state: window.__NOEL__.galaxy.audio.getState(),
   }));
   assert.equal(unmuted.muted, false);
   assert.equal(unmuted.pressed, 'true');
-  assert.ok(unmuted.level > 0.003, `Audio did not return after unmute: ${unmuted.level}`);
+  assert.equal(unmuted.state.elementMuted, false, 'The audio element did not unmute');
+  assert.ok(unmuted.state.time > muted.state.time + 0.25, 'The song did not keep playing under mute');
   report.checks.mute = { muted, unmuted };
 
   // Replay restarts both the audio clock and visuals.
@@ -243,21 +253,23 @@ async function openGalaxy(page, viaTouch = false) {
   const replaying = await page.evaluate(() => ({
     time: window.__NOEL__.galaxy.audio.time,
     ended: window.__NOEL__.galaxy.isEnded,
-    nodes: window.__NOEL__.galaxy.audio.active.length,
     usingAudioClock: window.__NOEL__.galaxy.audio.usingAudioClock,
+    elementPaused: window.__NOEL__.galaxy.audio.getState().elementPaused,
+    currentTime: window.__NOEL__.galaxy.audio.getState().currentTime,
   }));
   assert.ok(replaying.time < 0.8, `Replay did not reset media time: ${replaying.time}`);
   assert.equal(replaying.ended, false);
   assert.equal(replaying.usingAudioClock, true);
+  assert.equal(replaying.elementPaused, false);
   await page.waitForTimeout(950);
   const replayingLater = await page.evaluate(() => window.__NOEL__.galaxy.audio.time);
   assert.ok(replayingLater > replaying.time + 0.6, 'Replay did not keep playing');
   report.checks.replay = { replaying, replayingLater };
 
-  // Fast-forward to the end of the 18.2s film; title and final controls must settle.
+  // Jump close to the end of the supplied 50.27s song; title and final controls must settle.
   await page.evaluate(() => {
     const g = window.__NOEL__.galaxy;
-    g.audio._wallStart -= 16.6 - g.audio.time;
+    g.audio.seek(Math.max(0, g.duration - 0.9));
   });
   await page.waitForFunction(() => window.__NOEL__.galaxy.isEnded, null, { timeout: 8000 });
   await page.waitForTimeout(900);
@@ -272,6 +284,7 @@ async function openGalaxy(page, viaTouch = false) {
     time: document.querySelector('#galaxy-time').textContent,
     pauseLabel: document.querySelector('#galaxy-pause .g-btn__label').textContent,
     phase: document.querySelector('#galaxy-phase-name').textContent,
+    total: document.querySelector('#galaxy-time-total').textContent,
     topOpacity: getComputedStyle(document.querySelector('.galaxy__top')).opacity,
   }));
   assert.equal(ended.ended, true);
@@ -280,7 +293,8 @@ async function openGalaxy(page, viaTouch = false) {
   assert.equal(ended.titleVisible, true);
   assert.equal(ended.titleAriaHidden, 'false');
   assert.ok(Number(ended.titleOpacity) > 0.9, 'Title was not visible at the end');
-  assert.equal(ended.time, '18.2');
+  assert.equal(ended.time, '50.3');
+  assert.ok(ended.total.includes('50.3'), `Unexpected total duration label: ${ended.total}`);
   assert.equal(ended.phase, '圣夜定格');
   assert.equal(ended.pauseLabel, '继续');
   await page.screenshot({ path: resolve(outDir, 'galaxy-desktop-final.png') });
@@ -384,7 +398,7 @@ async function openGalaxy(page, viaTouch = false) {
     const galaxy = window.__NOEL__.galaxy;
     const debug = galaxy.visuals.debug;
     const snap = {};
-    for (const time of [3.2, 5.2, 7.0, 7.7, 8.0, 8.3, 9.5]) {
+    for (const time of [3.2, 5.2, 7.0, 7.7, 8.0, 8.4, 10.3, 24.0, 45.0]) {
       galaxy.debugSeek(time, { hideChrome: true });
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       snap[time] = {
@@ -395,12 +409,28 @@ async function openGalaxy(page, viaTouch = false) {
         burstCount: debug.burstSystems.length,
         headsCount: debug.weaverHeads.length,
         cometRibbons: debug.weaverCometRibbons.length,
+        ornamentsVisible: debug.ornamentGroup.visible,
+        goldOrbitsVisible: debug.goldOrbitField.points.visible,
+        snowVisible: debug.snowField.points.visible,
+        giftsVisible: debug.giftGroup.visible,
+        titleVisible: document.querySelector('#galaxy-copy').classList.contains('is-visible'),
+        phaseName: document.querySelector('#galaxy-phase-name').textContent,
       };
     }
     return {
       snap,
       depositRange: debug.depositRange,
       blastTime: debug.burstSystems[0].start,
+      trailLife: debug.trailLife,
+      counts: {
+        ornaments: debug.ornaments.length,
+        ornamentStars: debug.ornamentStars.length,
+        specialOrnaments: debug.specialOrnaments.length,
+        snowflakes: debug.snowField.count,
+        goldBeads: debug.goldOrbitField.points.geometry.attributes.position.count,
+        gifts: debug.gifts.length,
+        canes: debug.canes.length,
+      },
     };
   });
   assert.ok(choreography.depositRange.count > 12000, 'The woven tree has too few particles');
@@ -416,11 +446,38 @@ async function openGalaxy(page, viaTouch = false) {
   assert.equal(choreography.snap[7.7].burstVisible, false);
   assert.equal(choreography.snap[8.0].burstVisible, false, 'Blast fired before the 8.23 s beat');
   assert.equal(choreography.snap[8.0].weaverRoot, false, 'Comet heads overstayed the completed tree');
-  assert.equal(choreography.snap[8.3].burstVisible, true, 'The single blast did not fire on the 8.23 s beat');
-  assert.equal(choreography.snap[8.3].burstCount, 1, 'More than one dust burst system exists');
-  assert.equal(choreography.snap[8.3].headsCount, 2, 'The build must have exactly two comet heads');
-  assert.equal(choreography.snap[8.3].cometRibbons, 2, 'The build must have exactly two comet ribbons');
+  assert.equal(choreography.snap[8.4].burstVisible, true, 'The single blast did not fire on the 8.23 s beat');
+  assert.equal(choreography.snap[8.4].burstCount, 1, 'More than one dust burst system exists');
+  assert.equal(choreography.snap[8.4].headsCount, 2, 'The build must have exactly two comet heads');
+  assert.equal(choreography.snap[8.4].cometRibbons, 2, 'The build must have exactly two comet ribbons');
   assert.ok(Math.abs(choreography.blastTime - 8.2271) < 0.01, `Unexpected blast time ${choreography.blastTime}`);
+  assert.ok(choreography.trailLife < 0.7, `Comet tails were not shortened: ${choreography.trailLife}`);
+  assert.ok(choreography.counts.ornaments >= 20, 'Festive baubles are missing');
+  assert.ok(choreography.counts.ornamentStars >= 6, 'Hanging little stars are missing');
+  assert.ok(choreography.counts.specialOrnaments >= 3, 'Stockings / bells are missing');
+  assert.ok(choreography.counts.snowflakes > 40, 'Snowflakes are missing');
+  assert.ok(choreography.counts.goldBeads > 200, 'Loose golden bead orbits are missing');
+  assert.ok(choreography.counts.gifts >= 3, 'Gift boxes are missing');
+  assert.equal(choreography.counts.canes, 2, 'Pair of candy canes is missing');
+  assert.equal(choreography.snap[3.2].ornamentsVisible, false, 'Ornaments appeared before the tree was built');
+  assert.equal(choreography.snap[7.7].ornamentsVisible, true, 'Ornaments did not arrive with the completed tree');
+  assert.equal(choreography.snap[7.7].goldOrbitsVisible, true, 'Gold bead orbits did not arrive with the completed tree');
+  assert.equal(choreography.snap[7.7].snowVisible, true, 'Snowfall is missing during the weave');
+  assert.equal(choreography.snap[7.7].giftsVisible, false, 'Gifts appeared before the blast');
+  assert.equal(choreography.snap[8.4].ornamentsVisible, true);
+  assert.equal(choreography.snap[8.4].giftsVisible, true, 'Gifts did not arrive with the galaxy base after the blast');
+  assert.equal(choreography.snap[8.4].snowVisible, true);
+  assert.equal(choreography.snap[10.3].titleVisible, false, 'Title appeared too early');
+  assert.equal(choreography.snap[24.0].titleVisible, true, 'Title did not remain through the extended song hold');
+  assert.equal(choreography.snap[24.0].phaseName, '圣夜定格');
+  assert.equal(choreography.snap[24.0].ornamentsVisible, true, 'Festive ornaments disappeared during the song hold');
+  assert.equal(choreography.snap[24.0].giftsVisible, true, 'Gifts disappeared during the song hold');
+  assert.equal(choreography.snap[24.0].goldOrbitsVisible, true, 'Gold bead orbits stopped during the song hold');
+  assert.equal(choreography.snap[24.0].snowVisible, true, 'Snowfall stopped during the song hold');
+  assert.equal(choreography.snap[24.0].burstVisible, false, 'The blast should only be a brief moment');
+  assert.equal(choreography.snap[24.0].treeGroup, true);
+  assert.equal(choreography.snap[45.0].titleVisible, true, 'Title did not hold until the end of the song');
+  assert.equal(choreography.snap[45.0].ornamentsVisible, true);
   report.checks.choreography = choreography;
   await page.keyboard.press('Escape');
   await page.waitForTimeout(900);
@@ -459,7 +516,9 @@ async function openGalaxy(page, viaTouch = false) {
   }));
   assert.equal(mobileOpened.state.audio.usingAudioClock, true);
   assert.equal(mobileOpened.state.audio.ctxState, 'running');
-  assert.ok(mobileOpened.state.audio.level > 0.003);
+  assert.equal(mobileOpened.state.audio.elementPaused, false, 'The Mariah Carey track did not start on mobile');
+  assert.ok(mobileOpened.state.audio.time > 0.2, 'The mobile background song clock is not advancing');
+  assert.ok(mobileOpened.state.audio.duration > 50, 'Unexpected mobile song duration');
   assert.equal(mobileOpened.overflow, false, 'Galaxy scene created horizontal overflow on mobile');
   assert.ok(mobileOpened.canvas[0] === 585 && mobileOpened.canvas[1] === 1266, 'Unexpected mobile canvas size');
   assert.ok(mobileOpened.backBox.right <= mobileOpened.brandBox.left + 3, 'Back button overlaps brand on mobile');

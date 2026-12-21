@@ -5,6 +5,8 @@
  */
 
 export const GALAXY_DURATION = 18.2;
+/** Fallback length of the supplied 50-second song (the live value comes from audio metadata). */
+export const GALAXY_SONG_DURATION = 50.273;
 export const GALAXY_BPM = 118;
 export const GALAXY_BEAT = 60 / GALAXY_BPM;
 export const GALAXY_BEAT0 = 0.6;
@@ -67,6 +69,14 @@ export const RING_CUES = [
   beatTime(31),
   beatTime(32),
   beatTime(33),
+  // After the story beat grid ends the chapter stays on the finished tree while
+  // the newly supplied song continues. These slow, unquantised rings keep the
+  // galaxy pool breathing without pretending to be beat-synced.
+  22.8,
+  28.6,
+  34.4,
+  40.2,
+  46.0,
 ];
 
 /** One and only one blast: fired after the complete tree has settled. */

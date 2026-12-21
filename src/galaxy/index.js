@@ -2,6 +2,7 @@ import { GalaxyAudio } from './audio.js';
 import { createGalaxyVisuals } from './visuals.js';
 import {
   GALAXY_DURATION,
+  GALAXY_SONG_DURATION,
   PHASES,
   TITLE_START,
   clamp01,
@@ -38,6 +39,7 @@ export class GalaxyExperience {
     this.phaseEn = document.getElementById('galaxy-phase-en');
     this.progressFill = document.getElementById('galaxy-progress-fill');
     this.timeLabel = document.getElementById('galaxy-time');
+    this.timeTotal = document.getElementById('galaxy-time-total');
     this.status = document.getElementById('galaxy-status');
     this.pauseIcon = this.pauseButton.querySelector('.g-icon--pause');
     this.playIcon = this.pauseButton.querySelector('.g-icon--play');
@@ -61,12 +63,18 @@ export class GalaxyExperience {
     this.titleVisible = false;
     this.dpr = 1;
     this.active = false;
+    this.duration = GALAXY_SONG_DURATION;
+    this._updateDurationUI();
 
     this._frame = this._frame.bind(this);
     this._bind();
   }
 
   /* --------------------------------- events -------------------------------- */
+
+  _updateDurationUI() {
+    if (this.timeTotal) this.timeTotal.textContent = `/ ${this.duration.toFixed(1)} s`;
+  }
 
   _bind() {
     this.backButton.addEventListener('click', () => this.close());
@@ -192,6 +200,8 @@ export class GalaxyExperience {
       if (!this.isOpen) return;
       await this.audio.start();
       if (!this.isOpen) return;
+      this.duration = Math.max(GALAXY_DURATION, this.audio.duration || GALAXY_SONG_DURATION);
+      this._updateDurationUI();
     } catch (error) {
       console.error('[STAR RIVER] Failed to open:', error);
       this.onToast?.('星河篇启动失败，请再试一次');
@@ -212,7 +222,7 @@ export class GalaxyExperience {
     this._writeUI(0);
     this._wakeUI();
     this.backButton.focus({ preventScroll: true });
-    this.onToast?.('星河篇开演 · 建议佩戴耳机，让每一下重拍落在光上', 3600);
+    this.onToast?.('星河篇开演 · 建议佩戴耳机，圣诞乐章正在响起', 3600);
     if (this.audio.usingAudioClock) {
       this.status.textContent = '星河篇开始，声音已开启。按空格暂停，R 键重播，Esc 返回。';
     } else {
@@ -268,6 +278,8 @@ export class GalaxyExperience {
     this._updatePauseUI();
     try {
       await this.audio.start();
+      this.duration = Math.max(GALAXY_DURATION, this.audio.duration || GALAXY_SONG_DURATION);
+      this._updateDurationUI();
     } catch (error) {
       console.warn('[STAR RIVER] Replay audio failed:', error);
     }
@@ -368,11 +380,12 @@ export class GalaxyExperience {
     this.rafId = requestAnimationFrame(this._frame);
     if (this.isRestarting || !this.visuals) return;
 
-    const rawTime = this.debugTime != null ? this.debugTime : this.audio.time;
+    const rawTime =
+      this.debugTime != null ? this.debugTime : this.isEnded ? this.duration : this.audio.time;
     if (
       this.debugTime == null &&
       !this.isEnded &&
-      rawTime >= GALAXY_DURATION
+      rawTime >= this.duration - 0.005
     ) {
       this.isEnded = true;
       this.isPaused = false;
@@ -385,7 +398,8 @@ export class GalaxyExperience {
     }
 
     const t = Math.max(0, rawTime);
-    const pulse = kickEnvelope(t);
+    const holdPulse = t > GALAXY_DURATION ? 0.15 + 0.09 * Math.sin((t - GALAXY_DURATION) * 0.85) : 0;
+    const pulse = Math.max(kickEnvelope(t), holdPulse);
     const impact = impactEnvelope(t);
     this.visuals.update(t, pulse, impact);
     this.visuals.render();
@@ -393,8 +407,8 @@ export class GalaxyExperience {
   }
 
   _writeUI(t) {
-    const clamped = Math.min(GALAXY_DURATION, Math.max(0, t));
-    this.progressFill.style.transform = `scaleX(${(clamped / GALAXY_DURATION).toFixed(4)})`;
+    const clamped = Math.min(this.duration, Math.max(0, t));
+    this.progressFill.style.transform = `scaleX(${(clamped / this.duration).toFixed(4)})`;
     this.timeLabel.textContent = clamped.toFixed(1).padStart(4, '0');
 
     const phase = phaseAt(clamped);
@@ -446,11 +460,12 @@ export class GalaxyExperience {
   /** Used only by the automated screenshot/QA harness through ?debug=1. */
   debugSeek(seconds, { hideChrome = false } = {}) {
     if (!this.isOpen || !this.visuals) return false;
-    this.debugTime = Math.min(GALAXY_DURATION, Math.max(0, seconds));
+    this.debugTime = Math.min(this.duration, Math.max(0, seconds));
     this.debugPaused = true;
     this.isEnded = false;
     window.clearTimeout(this.idleTimer);
     this.audio.pause();
+    this.audio.seek(this.debugTime);
     this.root.classList.remove('is-ended', 'is-paused');
     this.root.classList.toggle('is-idle', hideChrome);
     const cursorEl = document.getElementById('cursor');
@@ -471,6 +486,7 @@ export class GalaxyExperience {
       debugTime: this.debugTime,
       titleVisible: this.titleVisible,
       phase: this.phaseIndex + 1,
+      duration: this.duration,
       audio: this.audio.debugState(),
       viewport: [window.innerWidth, window.innerHeight],
       hidden: this.root.hidden,

@@ -37,6 +37,7 @@ const PALETTE_HEX = {
   amber: '#ffb35e',
   ice: '#9fe9ff',
   cyan: '#6ed9ff',
+  aqua: '#37dcff',
   rose: '#ffa7df',
   lavender: '#c9adff',
   blue: '#79a9ff',
@@ -366,6 +367,334 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
   const glowTex = createGlowTexture();
   const starTex = createStarGlowTexture();
   const ringTex = createRingTexture();
+
+  const makeCanvasTexture = (w, h, paint) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const g = canvas.getContext('2d');
+    paint(g, w, h);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  // A real five-point golden Christmas star (top crown + little hanging stars).
+  const star5Tex = makeCanvasTexture(384, 384, (g, S) => {
+    const cx = S / 2;
+    const cy = S / 2;
+    const R = S * 0.35;
+    const r = R * 0.41;
+    const halo = g.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.16);
+    halo.addColorStop(0, 'rgba(255,204,110,.52)');
+    halo.addColorStop(0.42, 'rgba(255,182,76,.18)');
+    halo.addColorStop(1, 'rgba(255,160,50,0)');
+    g.fillStyle = halo;
+    g.fillRect(0, 0, S, S);
+    const pts = [];
+    for (let i = 0; i < 10; i += 1) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = i % 2 === 0 ? R : r;
+      pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]);
+    }
+    const trace = () => {
+      g.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? g.moveTo(x, y) : g.lineTo(x, y)));
+      g.closePath();
+    };
+    g.save();
+    g.shadowColor = 'rgba(255,188,80,.95)';
+    g.shadowBlur = S * 0.055;
+    const grad = g.createLinearGradient(0, cy - R, 0, cy + R);
+    grad.addColorStop(0, '#fffcee');
+    grad.addColorStop(0.38, '#ffe5a6');
+    grad.addColorStop(0.8, '#ffd06f');
+    grad.addColorStop(1, '#ffb548');
+    g.fillStyle = grad;
+    trace();
+    g.fill();
+    g.fill();
+    g.restore();
+    for (let i = 0; i < 10; i += 1) {
+      const a = pts[i];
+      const b = pts[(i + 1) % 10];
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(a[0], a[1]);
+      g.lineTo(b[0], b[1]);
+      g.closePath();
+      g.fillStyle = i % 2 === 0 ? 'rgba(255,255,240,.2)' : 'rgba(160,86,20,.15)';
+      g.fill();
+    }
+    trace();
+    g.strokeStyle = 'rgba(255,247,215,.92)';
+    g.lineWidth = S * 0.009;
+    g.lineJoin = 'round';
+    g.stroke();
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const core = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.42);
+    core.addColorStop(0, 'rgba(255,255,246,.9)');
+    core.addColorStop(0.45, 'rgba(255,234,168,.35)');
+    core.addColorStop(1, 'rgba(255,200,100,0)');
+    g.fillStyle = core;
+    g.beginPath();
+    g.arc(cx, cy, R * 0.42, 0, TAU);
+    g.fill();
+    g.restore();
+  });
+
+  // Neutral glossy sphere; SpriteMaterial.color tints it to gold / ruby / aqua.
+  const baubleTex = makeCanvasTexture(160, 160, (g, S) => {
+    const c = S / 2;
+    const rad = S * 0.37;
+    const grd = g.createRadialGradient(S * 0.34, S * 0.29, S * 0.012, c, c, rad);
+    grd.addColorStop(0, '#ffffff');
+    grd.addColorStop(0.16, '#fafafa');
+    grd.addColorStop(0.36, '#d9dce2');
+    grd.addColorStop(0.59, '#a2a8b5');
+    grd.addColorStop(0.79, '#535c6e');
+    grd.addColorStop(0.93, '#202939');
+    grd.addColorStop(1, '#0d1420');
+    g.beginPath();
+    g.arc(c, c, rad, 0, TAU);
+    g.fillStyle = grd;
+    g.fill();
+    g.save();
+    g.beginPath();
+    g.arc(c, c, rad, 0, TAU);
+    g.clip();
+    // warm rim light at the lower right
+    const rim = g.createRadialGradient(S * 0.7, S * 0.73, 0, S * 0.7, S * 0.73, S * 0.22);
+    rim.addColorStop(0, 'rgba(255,255,255,.42)');
+    rim.addColorStop(0.5, 'rgba(255,236,206,.14)');
+    rim.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rim;
+    g.fillRect(0, 0, S, S);
+    // crisp specular highlight
+    g.save();
+    g.translate(S * 0.34, S * 0.3);
+    g.rotate(-0.55);
+    g.scale(1, 0.55);
+    const hi = g.createRadialGradient(0, 0, 0, 0, 0, S * 0.105);
+    hi.addColorStop(0, 'rgba(255,255,255,.95)');
+    hi.addColorStop(0.5, 'rgba(255,255,255,.55)');
+    hi.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = hi;
+    g.beginPath();
+    g.arc(0, 0, S * 0.105, 0, TAU);
+    g.fill();
+    g.restore();
+    g.restore();
+  });
+
+  // Six-armed snowflake with tiny side branches.
+  const snowflakeTex = makeCanvasTexture(128, 128, (g, S) => {
+    const c = S / 2;
+    g.save();
+    g.translate(c, c);
+    g.strokeStyle = 'rgba(255,255,255,.95)';
+    g.lineCap = 'round';
+    g.shadowColor = 'rgba(190,235,255,.9)';
+    g.shadowBlur = 5;
+    for (let k = 0; k < 6; k += 1) {
+      g.save();
+      g.rotate((k * Math.PI) / 3);
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -S * 0.4);
+      g.stroke();
+      g.lineWidth = 2.1;
+      for (const [yy, len] of [[-S * 0.17, S * 0.095], [-S * 0.28, S * 0.07]]) {
+        for (const dir of [-1, 1]) {
+          g.beginPath();
+          g.moveTo(0, yy);
+          g.lineTo(dir * len, yy - len * 0.72);
+          g.stroke();
+        }
+      }
+      g.restore();
+    }
+    g.fillStyle = 'rgba(255,255,255,.95)';
+    g.beginPath();
+    g.arc(0, 0, S * 0.045, 0, TAU);
+    g.fill();
+    g.restore();
+  });
+
+  // Hand-painted stocking & bell baubles for the festive final tableau.
+  const stockingTex = makeCanvasTexture(192, 256, (g, W, H) => {
+    g.save();
+    g.translate(0, 8);
+    // hanging loop
+    g.strokeStyle = '#ffd99a';
+    g.lineWidth = 5;
+    g.beginPath();
+    g.arc(96, 18, 11, Math.PI * 0.1, Math.PI * 0.92);
+    g.stroke();
+    // stocking body
+    g.save();
+    g.shadowColor = 'rgba(255,82,102,.55)';
+    g.shadowBlur = 14;
+    const body = g.createLinearGradient(44, 62, 160, 210);
+    body.addColorStop(0, '#ff7a83');
+    body.addColorStop(0.4, '#f13f57');
+    body.addColorStop(1, '#b9173a');
+    g.fillStyle = body;
+    g.beginPath();
+    g.moveTo(56, 66);
+    g.lineTo(129, 66);
+    g.bezierCurveTo(128, 105, 129, 136, 140, 150);
+    g.bezierCurveTo(163, 152, 177, 168, 172, 190);
+    g.bezierCurveTo(165, 212, 130, 224, 100, 220);
+    g.bezierCurveTo(70, 216, 50, 202, 47, 180);
+    g.bezierCurveTo(42, 138, 54, 104, 56, 66);
+    g.closePath();
+    g.fill();
+    g.restore();
+    // golden toe & heel
+    g.save();
+    g.fillStyle = '#ffd890';
+    g.beginPath();
+    g.ellipse(147, 198, 27, 22, 0.2, 0, TAU);
+    g.fill();
+    g.beginPath();
+    g.ellipse(67, 189, 17, 24, 0.3, 0, TAU);
+    g.fill();
+    g.restore();
+    // snowflake embroidery
+    g.save();
+    g.translate(91, 138);
+    g.strokeStyle = 'rgba(255,238,206,.92)';
+    g.lineWidth = 2.3;
+    g.lineCap = 'round';
+    for (let k = 0; k < 6; k += 1) {
+      g.save();
+      g.rotate((k * Math.PI) / 3);
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -20);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0, -11);
+      g.lineTo(6, -17);
+      g.moveTo(0, -11);
+      g.lineTo(-6, -17);
+      g.stroke();
+      g.restore();
+    }
+    g.restore();
+    // fluffy white cuff
+    g.save();
+    g.shadowColor = 'rgba(255,255,255,.6)';
+    g.shadowBlur = 10;
+    const cuff = g.createLinearGradient(0, 44, 0, 96);
+    cuff.addColorStop(0, '#ffffff');
+    cuff.addColorStop(0.55, '#fff3dc');
+    cuff.addColorStop(1, '#e9c99d');
+    g.fillStyle = cuff;
+    g.beginPath();
+    g.roundRect(42, 48, 100, 40, 18);
+    g.fill();
+    g.restore();
+    for (let i = 0; i < 6; i += 1) {
+      g.fillStyle = 'rgba(255,255,255,.95)';
+      g.beginPath();
+      g.arc(53 + i * 17, 88, 8, 0, TAU);
+      g.fill();
+    }
+    g.restore();
+  });
+
+  const bellTex = makeCanvasTexture(192, 224, (g) => {
+    // bow loops
+    g.save();
+    g.lineCap = 'round';
+    g.shadowColor = 'rgba(255,60,80,.5)';
+    g.shadowBlur = 8;
+    for (const side of [-1, 1]) {
+      g.save();
+      g.translate(96, 42);
+      g.scale(side, 1);
+      g.fillStyle = '#e73350';
+      g.beginPath();
+      g.moveTo(2, 0);
+      g.bezierCurveTo(24, -30, 62, -26, 46, 4);
+      g.bezierCurveTo(32, 24, 10, 13, 2, 0);
+      g.fill();
+      g.strokeStyle = 'rgba(255,214,160,.55)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(13, 0);
+      g.quadraticCurveTo(32, -14, 42, -2);
+      g.stroke();
+      g.restore();
+    }
+    g.fillStyle = '#ffd783';
+    g.beginPath();
+    g.ellipse(96, 43, 12, 15, 0, 0, TAU);
+    g.fill();
+    g.restore();
+    // bell body
+    g.save();
+    const grad = g.createLinearGradient(35, 58, 165, 185);
+    grad.addColorStop(0, '#fff7d0');
+    grad.addColorStop(0.24, '#ffd78a');
+    grad.addColorStop(0.55, '#e5a84e');
+    grad.addColorStop(0.8, '#ffe0a1');
+    grad.addColorStop(1, '#b7782e');
+    g.fillStyle = grad;
+    g.shadowColor = 'rgba(255,193,95,.6)';
+    g.shadowBlur = 16;
+    g.beginPath();
+    g.moveTo(96, 58);
+    g.bezierCurveTo(63, 56, 63, 87, 57, 112);
+    g.bezierCurveTo(55, 135, 44, 155, 29, 173);
+    g.quadraticCurveTo(96, 195, 163, 173);
+    g.bezierCurveTo(148, 155, 137, 135, 135, 112);
+    g.bezierCurveTo(129, 87, 129, 56, 96, 58);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(255,238,186,.75)';
+    g.lineWidth = 2;
+    g.stroke();
+    g.restore();
+    // embossed bell rim
+    g.save();
+    g.strokeStyle = 'rgba(106,57,17,.38)';
+    g.lineWidth = 4;
+    g.beginPath();
+    g.moveTo(33, 170);
+    g.quadraticCurveTo(96, 191, 159, 170);
+    g.stroke();
+    g.fillStyle = '#c88a3c';
+    g.beginPath();
+    g.arc(96, 190, 12, 0, TAU);
+    g.fill();
+    g.fillStyle = '#ffe4a1';
+    g.beginPath();
+    g.arc(92, 186, 4.5, 0, TAU);
+    g.fill();
+    g.restore();
+    // small etched star
+    g.save();
+    g.translate(96, 126);
+    g.fillStyle = 'rgba(255,250,220,.7)';
+    g.beginPath();
+    for (let i = 0; i < 10; i += 1) {
+      const ra = i % 2 === 0 ? 20 : 8;
+      const an = -Math.PI / 2 + (i * Math.PI) / 5;
+      const px = Math.cos(an) * ra;
+      const py = Math.sin(an) * ra;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+    g.restore();
+  });
 
   const timedMaterials = [];
   const registerTimed = (material) => {
@@ -860,9 +1189,9 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
 
   const WEAVE_DURATION = WEAVE_END - WEAVE_START;
   const WEAVE_ANGLE0 = 0.35;
-  const WEAVE_TRAIL_LIFE = mobile ? 0.82 : 0.98;
+  const WEAVE_TRAIL_LIFE = mobile ? 0.44 : 0.56;
   const WEAVE_TRAIL_SAMPLES = mobile ? 92 : 132;
-  const WEAVE_SPARKS = mobile ? 90 : 155;
+  const WEAVE_SPARKS = mobile ? 76 : 128;
   const WEAVER_ANGULAR_SPEED = (TAU * WEAVE_TURNS) / WEAVE_DURATION;
   const WEAVER_BASE_Y = 0.7;
   const WEAVER_TOP_Y = 6.74;
@@ -934,7 +1263,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
         const s = j / (count - 1);
         const fade = Math.pow(1 - s, 1.5);
         const c = mixRgb(style.rgb, style.white, layer === 0 ? 0.2 + 0.22 * (1 - s) : 0.12);
-        const strength = layer === 0 ? 0.04 + 0.46 * fade : 0.018 + 0.16 * fade;
+        const strength = layer === 0 ? 0.028 + 0.3 * fade : 0.012 + 0.09 * fade;
         colors[j * 3] = c[0] * strength;
         colors[j * 3 + 1] = c[1] * strength;
         colors[j * 3 + 2] = c[2] * strength;
@@ -965,7 +1294,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
         const s = j / (count - 1);
         const warm = Math.pow(1 - s, 3.0);
         const c = mixRgb(style.rgb, style.white, 0.06 + 0.22 * warm);
-        const strength = 0.045 + 0.46 * Math.pow(1 - s, 1.22);
+        const strength = 0.028 + 0.28 * Math.pow(1 - s, 1.22);
         for (let sideIndex = 0; sideIndex < 2; sideIndex += 1) {
           const k = (j * 2 + sideIndex) * 3;
           colors[k] = c[0] * strength;
@@ -996,7 +1325,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       mesh.frustumCulled = false;
       mesh.renderOrder = 7;
       weaverRoot.add(mesh);
-      weaverCometRibbons.push({ which, mesh, geometry, material, positions, width: mobile ? 0.06 : 0.075 });
+      weaverCometRibbons.push({ which, mesh, geometry, material, positions, width: mobile ? 0.045 : 0.055 });
     }
 
     // Sparks shed along the tail. They are re-positioned every frame from the
@@ -1015,7 +1344,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       positions.push(0, 0, 0);
       const col = mixRgb(style.rgb, PALETTE.ivory, rng.range(0.1, 0.6));
       colors.push(...brighten(col, rng.range(0.88, 1.42)));
-      sizes.push(rng.range(0.036, 0.078) * (glint ? 2.05 : 1));
+      sizes.push(rng.range(0.028, 0.056) * (glint ? 2.0 : 1));
       phases.push(rng.range(0, TAU));
       speeds.push(rng.range(1.4, 4.2));
       meta.push({ s, dx: Math.cos(ang) * jr, dy: rng.range(-0.065, 0.065), dz: Math.sin(ang) * jr });
@@ -1029,7 +1358,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       pixelRatio,
       opacity: 1,
       twinkle: 0.78,
-      boost: 1.8,
+      boost: 1.55,
       renderOrder: 8,
     });
     registerTimed(field.material);
@@ -1079,7 +1408,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
 
   const treeHazeMat = new THREE.SpriteMaterial({
     map: glowTex,
-    color: new THREE.Color('#ffd694'),
+    color: new THREE.Color('#7cdcff'),
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
@@ -1107,21 +1436,49 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
   };
 
   const treeColorWeights = [
-    ['ivory', 0.36],
-    ['warm', 0.28],
-    ['gold', 0.2],
-    ['ice', 0.06],
-    ['rose', 0.05],
-    ['lavender', 0.02],
-    ['cyan', 0.03],
+    ['aqua', 0.32],
+    ['cyan', 0.25],
+    ['ice', 0.16],
+    ['blue', 0.06],
+    ['ivory', 0.06],
+    ['gold', 0.08],
+    ['warm', 0.03],
+    ['rose', 0.015],
+    ['lavender', 0.015],
   ];
   const tierColorWeights = [
-    ['ivory', 0.38],
-    ['warm', 0.28],
-    ['gold', 0.2],
-    ['ice', 0.05],
-    ['rose', 0.05],
-    ['cyan', 0.04],
+    ['aqua', 0.38],
+    ['cyan', 0.27],
+    ['ice', 0.14],
+    ['blue', 0.05],
+    ['ivory', 0.05],
+    ['gold', 0.07],
+    ['warm', 0.025],
+    ['rose', 0.01],
+    ['lavender', 0.005],
+  ];
+  const tierCrestWeights = [
+    ['gold', 0.46],
+    ['warm', 0.24],
+    ['ivory', 0.22],
+    ['aqua', 0.06],
+    ['rose', 0.02],
+  ];
+  const coolStrandWeights = [
+    ['aqua', 0.36],
+    ['cyan', 0.24],
+    ['ice', 0.24],
+    ['ivory', 0.1],
+    ['gold', 0.04],
+    ['rose', 0.02],
+  ];
+  const warmStrandWeights = [
+    ['gold', 0.28],
+    ['warm', 0.22],
+    ['ivory', 0.24],
+    ['aqua', 0.12],
+    ['cyan', 0.1],
+    ['rose', 0.04],
   ];
 
   const addTreeParticle = (x, y, z, colorRgb, size, { glint = 0, boost = 1.0 } = {}) => {
@@ -1142,30 +1499,34 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     const f = (tier + 0.55) / tierCount;
     const y = mix(0.72, 6.58, Math.pow(f, 0.94));
     const radius = coneRadius(y);
-    const lobes = 6 + (tier % 2);
-    const wave = 0.17 * radius + 0.04;
-    const count = Math.round(380 + radius * 155);
+    const lobes = 8 + (tier % 2);
+    const wave = 0.215 * radius + 0.05;
+    const count = Math.round(390 + radius * 165);
     const offset = tier * 0.67;
     for (let j = 0; j < count; j += 1) {
       const phi = (j / count) * TAU + offset;
-      const ruffle = 1 + 0.035 * Math.sin(5 * phi + tier * 1.4);
+      const lobeSignal = Math.cos(lobes * phi + tier * 0.8);
+      const ruffle = 1 + 0.03 * Math.sin(5 * phi + tier * 1.4) + 0.052 * Math.max(0, lobeSignal);
       const x = Math.sin(phi) * radius * ruffle;
       const z = Math.cos(phi) * radius * ruffle;
       const py = y + wave * Math.cos(lobes * phi + tier * 0.8) + rng.range(-0.03, 0.03);
-      const col = pickColor(rng, tierColorWeights);
-      addTreeParticle(x, py, z, col, rng.range(0.019, 0.049), { boost: rng.range(0.95, 1.45) });
+      const crest = lobeSignal > 0.2;
+      const col = crest ? pickColor(rng, tierCrestWeights) : pickColor(rng, tierColorWeights);
+      addTreeParticle(x, py, z, col, rng.range(0.019, 0.049), {
+        boost: crest ? rng.range(1.12, 1.6) : rng.range(0.92, 1.34),
+      });
     }
 
     // Fine blue-white inner ring, tucked just behind each ruffle.
-    const insetCount = 72;
+    const insetCount = 92;
     for (let j = 0; j < insetCount; j += 1) {
       const phi = (j / insetCount) * TAU + offset + 0.2;
       const r2 = radius * 0.83;
       const x = Math.sin(phi) * r2;
       const z = Math.cos(phi) * r2;
       const py = y + 0.08 + wave * 0.45 * Math.cos(lobes * phi + tier * 0.8 + 0.6);
-      const col = pickColor(rng, [['ice', 0.36], ['ivory', 0.34], ['gold', 0.16], ['rose', 0.14]]);
-      addTreeParticle(x, py, z, col, rng.range(0.016, 0.036), { boost: rng.range(0.8, 1.22) });
+      const col = pickColor(rng, [['ice', 0.42], ['aqua', 0.22], ['cyan', 0.18], ['ivory', 0.12], ['gold', 0.04], ['rose', 0.02]]);
+      addTreeParticle(x, py, z, col, rng.range(0.016, 0.036), { boost: rng.range(0.82, 1.28) });
     }
   }
 
@@ -1181,15 +1542,16 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       const drape = 0.075 * radius * Math.abs(Math.sin(phi * 0.5 + strand * 1.3));
       const x = Math.sin(phi) * radius;
       const z = Math.cos(phi) * radius;
-      const col = strand % 3 === 0
-        ? pickColor(rng, [['ice', 0.38], ['ivory', 0.4], ['rose', 0.22]])
-        : pickColor(rng, [['warm', 0.32], ['ivory', 0.38], ['gold', 0.2], ['ice', 0.1]]);
-      addTreeParticle(x, y - drape, z, col, rng.range(0.02, 0.042), { boost: rng.range(0.9, 1.28) });
+      const cool = strand % 3 !== 1;
+      const col = pickColor(rng, cool ? coolStrandWeights : warmStrandWeights);
+      addTreeParticle(x, y - drape, z, col, rng.range(0.02, 0.044), {
+        boost: cool ? rng.range(0.94, 1.38) : rng.range(0.96, 1.38),
+      });
     }
   }
 
   // 3) Free-floating dust that fills the negative space of the cone.
-  const dustCount = mobile ? 2400 : 3600;
+  const dustCount = mobile ? 3000 : 4600;
   for (let i = 0; i < dustCount; i += 1) {
     const y = rng.range(0.5, 6.92);
     const radius = coneRadius(y) * rng.range(0.25, 1.05);
@@ -1200,25 +1562,25 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       y + rng.range(-0.14, 0.14),
       Math.cos(phi) * radius,
       col,
-      rng.range(0.015, 0.04),
-      { boost: rng.range(0.78, 1.22) },
+      rng.range(0.014, 0.042),
+      { boost: rng.range(0.82, 1.3) },
     );
   }
 
   // 4) Larger four-point glints that give the tree its jewellery-like sparkle.
-  const glintCount = mobile ? 180 : 280;
+  const glintCount = mobile ? 230 : 340;
   for (let i = 0; i < glintCount; i += 1) {
     const y = rng.range(0.72, 6.9);
     const radius = coneRadius(y) * rng.range(0.92, 1.055);
     const phi = rng.range(0, TAU);
-    const col = pickColor(rng, [['ivory', 0.34], ['gold', 0.28], ['warm', 0.1], ['ice', 0.12], ['rose', 0.11], ['lavender', 0.05]]);
+    const col = pickColor(rng, [['gold', 0.26], ['warm', 0.08], ['ivory', 0.1], ['ice', 0.17], ['cyan', 0.19], ['aqua', 0.18], ['rose', 0.02]]);
     addTreeParticle(
       Math.sin(phi) * radius,
       y + rng.range(-0.08, 0.08),
       Math.cos(phi) * radius,
       col,
       rng.range(0.105, 0.175),
-      { glint: 1, boost: rng.range(1.35, 1.78) },
+      { glint: 1, boost: rng.range(1.35, 1.8) },
     );
   }
 
@@ -1238,7 +1600,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       uPointScale: { value: 1200 },
       uPixelRatio: { value: pixelRatio },
       uPulse: { value: 0 },
-      uBoost: { value: 1.46 },
+      uBoost: { value: 1.52 },
     },
     vertexShader: TREE_VERTEX,
     fragmentShader: GLINT_FRAGMENT,
@@ -1265,12 +1627,14 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       const phi = u * TAU * 4.45 + strand * (TAU / strandCount) + 0.045 * Math.sin(u * 25 + strand);
       const drape = 0.075 * radius * Math.abs(Math.sin(phi * 0.5 + strand * 1.3));
       positions.push(Math.sin(phi) * radius, y - drape, Math.cos(phi) * radius);
-      const c = j % 5 === 0
-        ? PALETTE.ice
-        : strand % 2 === 0
-          ? PALETTE.ivory
-          : PALETTE.gold;
-      colors.push(...brighten(c, 0.9));
+      const c = j % 7 === 0
+        ? PALETTE.gold
+        : strand % 3 === 0
+          ? (j % 3 === 0 ? PALETTE.aqua : PALETTE.ice)
+          : strand % 3 === 1
+            ? (j % 4 === 0 ? PALETTE.gold : PALETTE.ivory)
+            : (j % 2 === 0 ? PALETTE.cyan : PALETTE.ivory);
+      colors.push(...brighten(c, 0.88));
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1318,22 +1682,27 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     spin.add(ring);
     atomRings.push({ spin, mat, speed: spec.speed, phase: index * 1.7 });
   });
+  // The reference-style tree uses a large five-point golden star on top and
+  // loose dotted gold orbits instead of the old three solid atom rings.
+  atomRings.forEach((ring) => {
+    ring.spin.visible = false;
+  });
 
   const topGlowMat = new THREE.SpriteMaterial({
     map: glowTex,
-    color: new THREE.Color('#ffe8b8').multiplyScalar(1.12),
+    color: new THREE.Color('#ffbc68').multiplyScalar(0.95),
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
   const topGlow = new THREE.Sprite(topGlowMat);
-  topGlow.scale.setScalar(1.35);
+  topGlow.scale.setScalar(2.05);
   topAtom.add(topGlow);
 
   const topStarMat = new THREE.SpriteMaterial({
-    map: starTex,
-    color: new THREE.Color('#fff3d7'),
+    map: star5Tex,
+    color: new THREE.Color('#ffca70'),
     transparent: true,
     opacity: 0,
     blending: THREE.AdditiveBlending,
@@ -1341,10 +1710,368 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
     depthTest: false,
   });
   const topStar = new THREE.Sprite(topStarMat);
-  topStar.scale.setScalar(2.05);
+  topStar.scale.setScalar(2.62);
   topStar.position.z = 0.05;
   topStar.renderOrder = 10;
   topAtom.add(topStar);
+
+  /* ------------------------- festive decorations -------------------------- */
+
+  const ornamentGroup = new THREE.Group();
+  scene.add(ornamentGroup);
+  const ornamentRng = makeRng(8802);
+  const ornaments = [];
+  const ornamentStars = [];
+  const specialOrnaments = [];
+  const ornPalette = [
+    { hex: '#ffd88e', weight: 0.27 },
+    { hex: '#ff5d6d', weight: 0.22 },
+    { hex: '#fff1d2', weight: 0.16 },
+    { hex: '#64e4ff', weight: 0.17 },
+    { hex: '#ff8ac8', weight: 0.11 },
+    { hex: '#ffb24a', weight: 0.07 },
+  ];
+  const pickOrnamentHex = () => {
+    let roll = ornamentRng.next() * 0.93;
+    for (const item of ornPalette) {
+      roll -= item.weight;
+      if (roll <= 0) return item.hex;
+    }
+    return '#ffd88e';
+  };
+  const ornStrings = [];
+  const baubleCount = mobile ? 24 : 38;
+  for (let i = 0; i < baubleCount; i += 1) {
+    const y = ornamentRng.range(1.05, 6.42);
+    const rr = coneRadius(y) * ornamentRng.range(0.84, 1.06);
+    const phi = ornamentRng.range(-1.68, 1.68);
+    const x = Math.sin(phi) * rr;
+    const z = Math.cos(phi) * rr + 0.04;
+    const size = ornamentRng.range(0.085, 0.16) * (ornamentRng.next() < 0.22 ? 1.25 : 1);
+    const hex = pickOrnamentHex();
+    const spriteMat = new THREE.SpriteMaterial({
+      map: baubleTex,
+      color: new THREE.Color(hex),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(spriteMat);
+    sprite.position.set(x, y, z);
+    sprite.scale.set(size * 2, size * 2, 1);
+    sprite.renderOrder = 9;
+    const haloMat = new THREE.SpriteMaterial({
+      map: glowTex,
+      color: new THREE.Color(hex),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.set(x, y, z - 0.02);
+    halo.scale.set(size * 5.2, size * 5.2, 1);
+    halo.renderOrder = 8;
+    ornamentGroup.add(halo, sprite);
+    ornaments.push({
+      sprite,
+      halo,
+      spriteMat,
+      haloMat,
+      baseScale: size * 2,
+      phase: ornamentRng.range(0, TAU),
+    });
+    const stringTop = y + size * 1.1 + ornamentRng.range(0.12, 0.42);
+    ornStrings.push(x, y + size * 1.1, z, x, stringTop, z);
+  }
+  const ornamentStringGeo = new THREE.BufferGeometry();
+  ornamentStringGeo.setAttribute('position', new THREE.Float32BufferAttribute(ornStrings, 3));
+  ornamentStringGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Array(ornStrings.length).fill(0.86), 3));
+  const ornamentStringMat = new THREE.LineBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const ornamentStrings = new THREE.LineSegments(ornamentStringGeo, ornamentStringMat);
+  ornamentStrings.renderOrder = 8;
+  ornamentGroup.add(ornamentStrings);
+
+  const starOrnamentCount = mobile ? 6 : 10;
+  for (let i = 0; i < starOrnamentCount; i += 1) {
+    const y = ornamentRng.range(2.0, 6.25);
+    const rr = coneRadius(y) * ornamentRng.range(0.9, 1.08);
+    const phi = ornamentRng.range(-1.5, 1.5);
+    const x = Math.sin(phi) * rr;
+    const z = Math.cos(phi) * rr + 0.05;
+    const size = ornamentRng.range(0.22, 0.38);
+    const hex = ornamentRng.next() < 0.72 ? '#ffe4a6' : '#ffb1cf';
+    const mat = new THREE.SpriteMaterial({
+      map: star5Tex,
+      color: new THREE.Color(hex),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(x, y, z);
+    sprite.scale.setScalar(size);
+    sprite.renderOrder = 9;
+    ornamentGroup.add(sprite);
+    ornamentStars.push({ sprite, mat, baseScale: size, phase: ornamentRng.range(0, TAU) });
+  }
+
+  // Hanging stockings and golden bells — small, recognisably Christmas accents.
+  const specials = [
+    { map: stockingTex, hex: '#ffffff', x: -0.86, y: 4.48, z: 0.76, w: 0.54, h: 0.72, rot: -0.1, delay: 7.62 },
+    { map: stockingTex, hex: '#ffffff', x: 1.07, y: 2.82, z: 1.02, w: 0.48, h: 0.64, rot: 0.12, delay: 7.82 },
+    { map: stockingTex, hex: '#ffffff', x: 1.02, y: 4.4, z: 0.48, w: 0.42, h: 0.56, rot: 0.08, delay: 8.0 },
+    { map: bellTex, hex: '#fff3d2', x: -1.08, y: 5.35, z: 0.46, w: 0.5, h: 0.58, rot: -0.16, delay: 7.55 },
+    { map: bellTex, hex: '#fff3d2', x: 1.36, y: 3.42, z: 0.25, w: 0.44, h: 0.52, rot: 0.13, delay: 7.9 },
+  ];
+  specials.slice(0, mobile ? 3 : specials.length).forEach((spec) => {
+    const mat = new THREE.SpriteMaterial({
+      map: spec.map,
+      color: new THREE.Color(spec.hex),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    mat.rotation = spec.rot;
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(spec.x, spec.y, spec.z);
+    sprite.scale.set(spec.w, spec.h, 1);
+    sprite.renderOrder = 9;
+    ornamentGroup.add(sprite);
+    specialOrnaments.push({ sprite, mat, baseScale: [spec.w, spec.h], baseRotation: spec.rot, delay: spec.delay, phase: ornamentRng.range(0, TAU) });
+  });
+
+  /* --------------------- loose golden bead orbits ------------------------- */
+
+  const goldOrbitField = (() => {
+    const positions = [];
+    const colors = [];
+    const sizes = [];
+    const phases = [];
+    const speeds = [];
+    const orbitRng = makeRng(7717);
+    const addHelix = ({ y0, y1, turns, r0, r1, phase, beads }) => {
+      for (let i = 0; i < beads; i += 1) {
+        const u = i / Math.max(1, beads - 1);
+        const theta = phase + u * TAU * turns;
+        const rr = mix(r0, r1, Math.pow(u, 0.86));
+        const yy = mix(y0, y1, u) + 0.055 * Math.sin(theta * 3.0 + phase);
+        positions.push(Math.sin(theta) * rr, yy, Math.cos(theta) * rr);
+        const big = orbitRng.next() < 0.13;
+        const col = mixRgb(PALETTE.gold, PALETTE.ivory, orbitRng.range(0.06, 0.58));
+        colors.push(...brighten(col, big ? orbitRng.range(1.36, 1.72) : orbitRng.range(0.82, 1.26)));
+        sizes.push(big ? orbitRng.range(0.06, 0.105) : orbitRng.range(0.02, 0.047));
+        phases.push(orbitRng.range(0, TAU));
+        speeds.push(orbitRng.range(0.8, 2.2));
+      }
+    };
+    addHelix({ y0: 6.64, y1: 5.55, turns: 1.12, r0: 0.2, r1: 1.15, phase: 0.45, beads: mobile ? 85 : 145 });
+    addHelix({ y0: 5.22, y1: 3.55, turns: 1.38, r0: 1.2, r1: 1.78, phase: 2.35, beads: mobile ? 95 : 160 });
+    addHelix({ y0: 3.28, y1: 2.25, turns: 0.72, r0: 1.9, r1: 2.05, phase: 1.1, beads: mobile ? 50 : 88 });
+    const field = makeSparkleField({
+      positions,
+      colors,
+      sizes,
+      phases,
+      speeds,
+      pixelRatio,
+      opacity: 1,
+      twinkle: 0.76,
+      boost: 1.9,
+      renderOrder: 9,
+    });
+    registerTimed(field.material);
+    field.material.uniforms.uOpacity.value = 0;
+    scene.add(field.points);
+    return field;
+  })();
+
+  /* ------------------------------ snowfall -------------------------------- */
+
+  const snowField = (() => {
+    const snowRng = makeRng(9911);
+    const count = mobile ? 52 : 96;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const meta = [];
+    for (let i = 0; i < count; i += 1) {
+      const spec = {
+        x0: snowRng.range(-5.8, 5.8),
+        z0: snowRng.range(-1.8, 4.1),
+        y0: snowRng.range(0, 9.4),
+        speed: snowRng.range(0.12, 0.38),
+        sway: snowRng.range(0.12, 0.42),
+        phase: snowRng.range(0, TAU),
+      };
+      meta.push(spec);
+      const warm = snowRng.next() < 0.22;
+      const col = warm ? PALETTE.ivory : PALETTE.ice;
+      const b = snowRng.range(0.42, 0.9);
+      colors[i * 3] = col[0] * b;
+      colors[i * 3 + 1] = col[1] * b;
+      colors[i * 3 + 2] = col[2] * b;
+      positions[i * 3] = spec.x0;
+      positions[i * 3 + 1] = spec.y0;
+      positions[i * 3 + 2] = spec.z0;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const material = new THREE.PointsMaterial({
+      map: snowflakeTex,
+      size: mobile ? 0.27 : 0.32,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      alphaTest: 0.025,
+    });
+    material.toneMapped = false;
+    const points = new THREE.Points(geometry, material);
+    points.frustumCulled = false;
+    points.renderOrder = 9;
+    scene.add(points);
+    return { points, material, positions, meta, count };
+  })();
+
+  /* -------------------------- gifts & candy canes -------------------------- */
+
+  const giftTexture = (base, accent, ruby) =>
+    makeCanvasTexture(256, 256, (g, S) => {
+      g.fillStyle = base;
+      g.fillRect(0, 0, S, S);
+      g.save();
+      g.globalAlpha = 0.55;
+      g.strokeStyle = accent;
+      g.lineWidth = 4;
+      for (let i = -S; i < S * 2; i += 38) {
+        g.beginPath();
+        g.moveTo(i, 0);
+        g.lineTo(i + S * 0.55, S);
+        g.stroke();
+      }
+      g.globalAlpha = 0.8;
+      g.fillStyle = accent;
+      for (let yy = 24; yy < S; yy += 44) {
+        for (let xx = 26; xx < S; xx += 48) {
+          const ox = (Math.floor(yy / 44) % 2) * 24;
+          g.beginPath();
+          for (let k = 0; k < 8; k += 1) {
+            const an = (k * Math.PI) / 4;
+            const rad = k % 2 === 0 ? 5.2 : 2.1;
+            g.lineTo(xx + ox + Math.cos(an) * rad, yy + Math.sin(an) * rad);
+          }
+          g.closePath();
+          g.fill();
+        }
+      }
+      g.restore();
+      if (ruby) {
+        g.fillStyle = 'rgba(255,232,186,.17)';
+        g.fillRect(0, 0, S, S * 0.16);
+      }
+    });
+
+  const giftRedTex = giftTexture('#741a30', '#f2c477', true);
+  const giftTealTex = giftTexture('#0a3e4b', '#e9c586', false);
+  const giftPlumTex = giftTexture('#332047', '#f5c883', false);
+  const giftGoldMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd07b') });
+
+  const giftGroup = new THREE.Group();
+  scene.add(giftGroup);
+  const gifts = [];
+  const makeGift = ({ x, z, size, height, rot, tex, appear, phase }) => {
+    const group = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(size, height, size),
+      new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color('#d4dbe4') }),
+    );
+    box.position.y = height / 2;
+    group.add(box);
+    // crossed golden ribbons hugging all four sides
+    const bandA = new THREE.Mesh(new THREE.BoxGeometry(0.075 * (size / 0.62), height + 0.025, size + 0.032), giftGoldMat);
+    const bandB = new THREE.Mesh(new THREE.BoxGeometry(size + 0.032, height + 0.025, 0.075 * (size / 0.62)), giftGoldMat);
+    bandA.position.y = height / 2;
+    bandB.position.y = height / 2;
+    group.add(bandA, bandB);
+    // simple sculptural bow on top
+    const bowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd18a') });
+    for (const side of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(size * 0.17, size * 0.045, 6, 16, Math.PI), bowMat);
+      loop.position.set(side * size * 0.19, height + size * 0.055, 0);
+      loop.rotation.set(Math.PI / 2, 0, side * 0.5);
+      loop.scale.set(1, 0.62, 1);
+      group.add(loop);
+    }
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(size * 0.085, 10, 8), bowMat);
+    knot.position.set(0, height + size * 0.07, 0);
+    group.add(knot);
+    group.position.set(x, 0.015, z);
+    group.rotation.y = rot;
+    group.scale.setScalar(0.001);
+    group.visible = false;
+    giftGroup.add(group);
+    gifts.push({ group, x, z, rot, appear, phase });
+  };
+
+  const giftSpecs = [
+    { x: -2.25, z: 1.5, size: 0.68, height: 0.52, rot: 0.3, tex: giftRedTex, appear: 8.36, phase: 0.2 },
+    { x: 2.15, z: 1.2, size: 0.56, height: 0.68, rot: -0.25, tex: giftTealTex, appear: 8.48, phase: 1.6 },
+    { x: -1.14, z: 2.34, size: 0.41, height: 0.36, rot: 0.18, tex: giftPlumTex, appear: 8.6, phase: 3.0 },
+    { x: 1.2, z: 2.32, size: 0.36, height: 0.45, rot: -0.2, tex: giftRedTex, appear: 8.7, phase: 4.2 },
+    { x: 2.8, z: -0.05, size: 0.32, height: 0.4, rot: 0.5, tex: giftRedTex, appear: 8.78, phase: 5.1 },
+  ];
+  giftSpecs.slice(0, mobile ? 3 : giftSpecs.length).forEach(makeGift);
+
+  const canes = [];
+  const makeCane = ({ x, z, rotY, lean, scale, appear, flip = 1 }) => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 0.32, 0),
+      new THREE.Vector3(0, 0.68, 0),
+      new THREE.Vector3(0.01, 0.95, 0),
+      new THREE.Vector3(0.11, 1.09, 0),
+      new THREE.Vector3(0.26, 1.11, 0),
+      new THREE.Vector3(0.39, 1.0, 0),
+      new THREE.Vector3(0.43, 0.8, 0),
+      new THREE.Vector3(0.43, 0.55, 0),
+    ]);
+    const geometry = new THREE.TubeGeometry(curve, 68, 0.07, 8, false);
+    const count = geometry.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    const red = new THREE.Color('#ff4c5f');
+    const ivory = new THREE.Color('#fff0d0');
+    for (let k = 0; k < count; k += 1) {
+      const along = Math.floor(k / 9);
+      const c = Math.floor(along / 4) % 2 === 0 ? red : ivory;
+      colors[k * 3] = c.r;
+      colors[k * 3 + 1] = c.g;
+      colors[k * 3 + 2] = c.b;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const material = new THREE.MeshBasicMaterial({ vertexColors: true });
+    material.toneMapped = false;
+    const mesh = new THREE.Mesh(geometry, material);
+    const group = new THREE.Group();
+    group.add(mesh);
+    group.position.set(x, 0.038, z);
+    group.rotation.set(0, rotY, lean * flip);
+    group.scale.setScalar(0.001);
+    group.visible = false;
+    giftGroup.add(group);
+    canes.push({ group, x, z, rotY, lean: lean * flip, scale, appear });
+  };
+  makeCane({ x: -2.62, z: 1.82, rotY: -0.35, lean: -0.15, scale: 0.88, appear: 8.62, flip: 1 });
+  makeCane({ x: 2.58, z: 1.5, rotY: 2.9, lean: 0.15, scale: 0.82, appear: 8.72, flip: 1 });
 
   /* ------------------------------ ring waves ------------------------------ */
 
@@ -1686,6 +2413,19 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       }
     }
 
+    // After the 18.2 s story, the chapter stays on the finished tree while the
+    // full song plays on. A slow, unquantised floating drift keeps that hold
+    // alive without faking a beat sync to the new music.
+    if (t > GALAXY_DURATION) {
+      const hold = t - GALAXY_DURATION;
+      const drift = smooth01(0, 5.0, hold);
+      px += drift * 0.4 * Math.sin(hold * 0.115);
+      py += drift * 0.17 * Math.sin(hold * 0.19 + 0.4);
+      pz += drift * 0.28 * Math.sin(hold * 0.1 + 0.8);
+      ty += drift * 0.06 * Math.sin(hold * 0.17 + 0.2);
+      fov += drift * 0.42 * Math.sin(hold * 0.145 + 0.5);
+    }
+
     if (state.aspect < 0.84) {
       // Portrait: keep the tree centred and pull back far enough to fit its crown + floor aura.
       const titleMix = smooth01(13.05, 14.1, t);
@@ -1843,7 +2583,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
               arr[j * 3 + 2] = tmp[2] + oz;
             }
             ribbon.geometry.attributes.position.needsUpdate = true;
-            ribbon.material.opacity = weaveOpacity * (ribbon.layer === 0 ? 0.86 : 0.44) * twinkle;
+            ribbon.material.opacity = weaveOpacity * (ribbon.layer === 0 ? 0.6 : 0.3) * twinkle;
           }
 
           // Tapered, camera-facing comet body.
@@ -1886,7 +2626,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
               arr[k + 5] = tmp[2] - sz * width;
             }
             comet.geometry.attributes.position.needsUpdate = true;
-            comet.material.opacity = weaveOpacity * (0.8 + 0.08 * Math.min(p, 1.2)) * twinkle;
+            comet.material.opacity = weaveOpacity * (0.58 + 0.06 * Math.min(p, 1.2)) * twinkle;
           }
 
           const spark = weaverTrailSparkles[which];
@@ -1898,7 +2638,7 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
             sparkAttr.setXYZ(i, tmp[0] + m.dx, tmp[1] + m.dy, tmp[2] + m.dz);
           }
           sparkAttr.needsUpdate = true;
-          spark.field.material.uniforms.uOpacity.value = weaveOpacity * (0.78 + 0.08 * Math.min(p, 1.1));
+          spark.field.material.uniforms.uOpacity.value = weaveOpacity * (0.58 + 0.06 * Math.min(p, 1.1));
         }
       }
     }
@@ -1941,10 +2681,83 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
           ring.spin.rotation.z = t * ring.speed + ring.phase;
           ring.mat.opacity = topEnv * 0.62;
         });
-        topGlowMat.opacity = topEnv * (0.68 + 0.08 * Math.min(p, 1.2));
-        topStarMat.opacity = topEnv * (0.55 + 0.11 * Math.min(p, 1.2));
-        topGlow.scale.setScalar(1.45 + 0.09 * Math.sin(t * 3.2));
-        topStar.scale.setScalar(2.15 + 0.2 * Math.min(p, 1.2) + hit * 0.55);
+        topGlowMat.opacity = topEnv * (0.46 + 0.07 * Math.min(p, 1.2));
+        topStarMat.opacity = topEnv * (0.8 + 0.08 * Math.min(p, 1.2));
+        topGlow.scale.setScalar(1.78 + 0.11 * Math.sin(t * 3.2));
+        topStar.scale.setScalar(2.52 + 0.16 * Math.min(p, 1.2) + hit * 0.42);
+      }
+    }
+
+    /* festive ornaments, gold bead orbits, snow, gifts & candy canes */
+    {
+      const ornamentEnv = smooth01(WEAVE_END + 0.07, TREE_READY + 0.32, t);
+      ornamentGroup.visible = ornamentEnv > 0.002;
+      if (ornamentGroup.visible) {
+        for (const item of ornaments) {
+          const twinkle = 0.84 + 0.16 * Math.sin(t * 1.9 + item.phase);
+          item.spriteMat.opacity = ornamentEnv * twinkle;
+          item.haloMat.opacity = ornamentEnv * (0.17 + 0.055 * Math.min(p, 1.2));
+          const scale = item.baseScale * (1 + 0.045 * Math.sin(t * 2.1 + item.phase) + 0.04 * Math.min(p, 1.2));
+          item.sprite.scale.set(scale, scale, 1);
+          item.halo.scale.setScalar(scale * 2.75 * (1 + 0.08 * Math.sin(t * 1.7 + item.phase)));
+        }
+        for (const item of ornamentStars) {
+          item.mat.opacity = ornamentEnv * (0.68 + 0.22 * Math.sin(t * 2.25 + item.phase));
+          const scale = item.baseScale * (1 + 0.08 * Math.sin(t * 1.85 + item.phase) + 0.06 * Math.min(p, 1.2));
+          item.sprite.scale.setScalar(scale);
+        }
+        for (const item of specialOrnaments) {
+          const appear = smooth01(item.delay, item.delay + 0.42, t);
+          item.mat.opacity = appear * 0.96;
+          item.sprite.visible = appear > 0.002;
+          item.mat.rotation = item.baseRotation + 0.045 * Math.sin(t * 1.55 + item.phase);
+          const scale = 0.88 + 0.12 * appear + 0.025 * Math.min(p, 1.2);
+          item.sprite.scale.set(item.baseScale[0] * scale, item.baseScale[1] * scale, 1);
+        }
+        ornamentStringMat.opacity = ornamentEnv * 0.34;
+      }
+
+      const orbitEnv = smooth01(6.1, 7.55, t);
+      goldOrbitField.points.visible = orbitEnv > 0.002;
+      if (goldOrbitField.points.visible) {
+        goldOrbitField.material.uniforms.uOpacity.value = orbitEnv * (0.72 + 0.08 * Math.min(p, 1.2));
+        goldOrbitField.points.rotation.y = t * 0.062;
+      }
+
+      const snowEnv = smooth01(1.1, 3.0, t);
+      snowField.points.visible = snowEnv > 0.002;
+      snowField.material.opacity = snowEnv * (0.33 + 0.05 * Math.min(p, 1.2));
+      if (snowField.points.visible) {
+        for (let i = 0; i < snowField.count; i += 1) {
+          const spec = snowField.meta[i];
+          let y = (spec.y0 - spec.speed * t) % 9.4;
+          if (y < 0) y += 9.4;
+          const x = spec.x0 + Math.sin(t * spec.sway * 1.9 + spec.phase) * spec.sway + Math.sin(t * 0.23 + spec.phase) * 0.16;
+          snowField.positions[i * 3] = x;
+          snowField.positions[i * 3 + 1] = y - 0.32;
+          snowField.positions[i * 3 + 2] = spec.z0;
+        }
+        snowField.points.geometry.attributes.position.needsUpdate = true;
+      }
+
+      const giftsVisible = t > 8.3;
+      giftGroup.visible = giftsVisible;
+      if (giftsVisible) {
+        for (const gift of gifts) {
+          const k = clamp01((t - gift.appear) / 0.6);
+          gift.group.visible = k > 0.001;
+          if (!gift.group.visible) continue;
+          const scale = easeOutCubic(k) * (1 + 0.018 * Math.sin(t * 1.6 + gift.phase) + 0.018 * Math.min(p, 1.2));
+          gift.group.scale.setScalar(Math.max(0.001, scale));
+          gift.group.rotation.y = gift.rot + 0.045 * Math.sin(t * 0.42 + gift.phase);
+        }
+        for (const cane of canes) {
+          const k = clamp01((t - cane.appear) / 0.65);
+          cane.group.visible = k > 0.001;
+          if (!cane.group.visible) continue;
+          cane.group.scale.setScalar(Math.max(0.001, easeOutCubic(k) * cane.scale));
+          cane.group.rotation.set(0, cane.rotY, cane.lean + 0.025 * Math.sin(t * 0.55 + cane.appear));
+        }
       }
     }
 
@@ -2002,6 +2815,16 @@ export function createGalaxyVisuals({ canvas, pixelRatio = 1, mobile = false }) 
       weaverHeads,
       weaverCometRibbons,
       burstSystems,
+      ornamentGroup,
+      ornaments,
+      ornamentStars,
+      specialOrnaments,
+      goldOrbitField,
+      snowField,
+      giftGroup,
+      gifts,
+      canes,
+      trailLife: WEAVE_TRAIL_LIFE,
       depositRange: {
         min: Math.min(...treeData.delays),
         max: Math.max(...treeData.delays),
